@@ -24,7 +24,9 @@ La web se sirve desde Cloudflare (Worker `slapscore` con los dominios slapscore.
 - **Partido**: resumen, alineaciones, estadísticas, JSON original e **imagen para compartir** (1080×1350).
 - **Jugador**: rango actual y mejor rango con logos oficiales, racha, forma, forma semanal, notas, MMR con ascensos y descensos, atributos, estadísticas de toda la carrera, mejores partidos, compañeros y rivales habituales (con su cara a cara), rendimiento por arena, historial, comparar, imagen para compartir y su equipo de la EUSL si juega en la liga.
 - **Novedades** (`/novedades`, `/whats-new`..., la pestaña «Info» del móvil): todo lo que hace la web y lo último que ha llegado (`assets/news.js`). A quien no lo ha visto le sale un punto en el menú y un aviso en la portada; al añadir algo, pon su fecha en `nuevo` y sube `NEWS_DATE` (y su texto en los diccionarios).
-- **Premios** (`/premios`, `/awards`...): equipo de la semana (lunes a domingo) y jugador del mes, por nota media en públicas con un mínimo de partidos (20 en la semana, 60 en el mes; `crawler/awards.js`), con historial, insignias en el perfil e imagen para compartir.
+- **Premios** (pestaña propia en el escritorio; en el móvil, dentro de Rankings), con dos pestañas:
+  - **Del día** (`/resumen-diario`, `/daily`...): el resumen diario entero (el mismo de `#daily-recap` en Discord), con los últimos 7 días: jugador del día (top 3), partido del día con las dos alineaciones, sus notas y el MVP, y más palos por partido (top 5).
+  - **Semana y mes** (`/premios`, `/awards`...): equipo de la semana (lunes a domingo) y jugador del mes, por nota media en públicas con un mínimo de partidos (20 en la semana, 60 en el mes; `crawler/awards.js`), con historial, insignias en el perfil e imagen para compartir.
 - **Comparar jugadores**, **tabla de jugadores** (periodo, mínimo de partidos, rango, favoritos), **rankings** (con reparto de rangos), **récords** (siempre o 7 días), **EUSL** (eusl.gg, con enlace a cada equipo) y **cómo puntuamos**.
 - **Overlay para OBS** (`overlay.html`, `assets/overlay.js`, `assets/overlay.css`): en el perfil de cualquier jugador, «Overlay para OBS» abre un configurador con vista previa (partidos 5/10/20, públicas/custom/todas, diseño completo o compacto, fondo oscuro/claro/transparente, rango y MMR, estadísticas e idioma) y da un enlace `/overlay/<id>?...` para una fuente de navegador de OBS. La página es ligera (no carga la web), tiene el fondo transparente y se actualiza sola cada minuto; el partido nuevo entra con una pequeña animación. Muestra las notas de los últimos partidos (con victoria o derrota), la nota media, el MMR y cuánto ha cambiado, y V-D, % de victorias, goles y asistencias por partido y MVP. El Worker sirve `overlay.html` en esas direcciones (sin caché larga y fuera de los buscadores). Además: «Fechas» pone el día debajo de cada partido (`d=1`) y «Elegir qué partidos cuentan» deja marcar los partidos que cuentan (`k=`, por ejemplo los de una liga) y decidir, con «Añadir solos los partidos nuevos», si los que se jueguen después entran solos (`a=`, el momento desde el que un partido es nuevo; cuentan como mucho los últimos N) o no (selección fija). Cada partido va con los 8 primeros caracteres de su identificador, separados por puntos (40 como mucho). Los primeros enlaces usaban `x=` (partidos quitados de los últimos N) y siguen valiendo.
 - **Más overlays** (`assets/obs.js` es el configurador; el dibujo está en `assets/overlay.js`): varios jugadores que rotan en el mismo recuadro (`/overlay/<id>,<id>,...?r=10`); el **overlay de partido**, desde la ficha de cualquier partido («Overlay»): resultado con notas y MVP de un partido concreto (`/overlay/match/<AAAAMMDDHH>-<partido>`) o del último que juegue un jugador (`/overlay/match/<id>`, se actualiza solo), y dos equipos frente a frente con la nota media de cada jugador (`/overlay/vs?t1=<ids>&t2=<ids>`); nombres de equipo con `n1` y `n2`. Y el **enlace fijo** (`/overlay/s/<clave>`): guarda lo configurado en el Worker (`/api/ov`, KV `ov:<clave>`, caduca a los 400 días sin guardar) para pegarlo una vez en OBS y cambiarlo después desde el configurador; la clave para cambiarlo se queda en el navegador de quien lo creó (`localStorage`), y el overlay vuelve a pedir lo guardado cada 3 minutos.
@@ -77,7 +79,7 @@ La rama `data` tiene un solo commit que se reescribe en cada pasada. Los archivo
 - `adjust`: ajustes manuales de la nota por jugador, `{ "<id>": -1 }` (entre -2 y 2 puntos por partido). Se suman a su nota en cada partido (y cuentan para medias, rankings y premios); el robot recalcula los partidos no archivados al cambiarlos, igual que con la fórmula. No son secretos: el perfil del jugador lo dice junto a su nota media («−1 de ajuste manual por partido») y el desglose de cada nota lleva la línea «Ajuste manual».
 - `supporters`: IDs con la insignia ♥ puestos a mano. Los supporters (estos y los de Ko-fi) salen además en una caja de la portada, «♥ Supporters», con su nombre y enlace al perfil, sin cantidades y en el orden en que llegaron.
 - `adjustOff`: ajustes de nota apagados desde el panel («Ajustes manuales de nota» → Desactivar): se guardan aquí, sin efecto, para poder volver a activarlos.
-- Resumen del día en la portada: cuando el robot publica el resumen diario en Discord deja lo esencial en `data/daily.json` (jugador del día, partido del día y más palos por partido). La portada lo enseña en una tarjeta, con botón al Discord, y avisa una vez por resumen y navegador con una tira arriba. Con `discordDaily: false`, o si el resumen tiene más de 3 días, no sale nada. Los de **Ko-fi** van aparte y solos: Ko-fi avisa al Worker de cada apoyo (`/api/kofi`, con la clave de verificación que se pega en el panel); si el mensaje lleva el ID o el enlace del perfil, la insignia se pone sola, y si no, se asigna desde el panel. El robot baja esa lista en cada pasada.
+- Resumen del día: cuando el robot publica el resumen diario en Discord lo deja en `data/daily.json` (arriba el último día y en `prev` los 6 anteriores, rehechos desde `data/days/`). La página Premios → Del día lo enseña entero; la portada, lo esencial en una tarjeta con botón a esa página, y avisa una vez por resumen y navegador con una tira arriba. Si el último resumen tiene más de 3 días, la portada no lo enseña. Los de **Ko-fi** van aparte y solos: Ko-fi avisa al Worker de cada apoyo (`/api/kofi`, con la clave de verificación que se pega en el panel); si el mensaje lleva el ID o el enlace del perfil, la insignia se pone sola, y si no, se asigna desde el panel. El robot baja esa lista en cada pasada.
 - `home`: dirección nueva de la web si se muda; la de GitHub Pages redirige a ella.
 
 Se pueden cambiar desde el panel de administrador, que usa un token de GitHub de grano fino con permisos de **Actions** y **Contents** en lectura y escritura sobre este repositorio. El token solo se guarda en el navegador de quien lo usa. El panel no se enlaza en la web: se entra por `/entrada-ibai` o, en la app instalada (que no tiene barra de direcciones), tocando 5 veces seguidas el logo de SlapScore. Con la sesión iniciada sale el botón del panel en la cabecera.
@@ -128,13 +130,14 @@ SlapScore no está afiliado a Oddshot Games.
 
 El robot publica solo en el servidor de Discord (`crawler/discord.js`, paso «Avisos en Discord» de la pasada):
 
-- **Equipo de la semana**: los lunes a partir de las 18:00 (hora de Madrid), con la misma imagen que hace la web en Premios.
-- **Jugador del mes**: el día 1 a partir de las 18:00.
-- **Novedades de la web**: cuando sube `NEWS_DATE` en `assets/news.js`, con el titular en inglés.
+- **Equipo de la semana**: los lunes a partir de las 18:00 (hora de Madrid), con la misma imagen que hace la web en Premios. Canal `#team-of-the-week`.
+- **Jugador del mes**: el día 1 a partir de las 18:00. Canal `#team-of-the-week`.
+- **Resumen diario**: cada día a las 12:00 (ver abajo). Canal `#daily-recap`.
+- **Novedades de la web**: cuando sube `NEWS_DATE` en `assets/news.js`, con el titular en inglés. Canal `#announcements`.
 
 Usa webhooks (sin bot). Cada webhook es la dirección secreta de un canal y va en los secretos del repositorio
-(Settings → Secrets and variables → Actions): `DISCORD_WEBHOOK_TOTW` (canal `#team-of-the-week`) y
-`DISCORD_WEBHOOK_NEWS` (canal `#announcements`). Sin secretos no se publica nada. Lo ya publicado se apunta en
+(Settings → Secrets and variables → Actions): `DISCORD_WEBHOOK_TOTW` (canal `#team-of-the-week`),
+`DISCORD_WEBHOOK_DAILY` (canal `#daily-recap`) y `DISCORD_WEBHOOK_NEWS` (canal `#announcements`). Sin secretos no se publica nada. Lo ya publicado se apunta en
 `data/_int/discord.json`; si un premio lleva más de 6 días sin publicarse, se da por visto. La primera vez, las novedades
 no se publican (solo las que lleguen después). Para publicar algo a mano: «Run workflow» con `discord` = `totw`, `month` o `news`.
 
@@ -143,8 +146,9 @@ tres tarjetas (`crawler/daily.js`, con las fichas de los partidos públicos de e
 con mejor nota media, mínimo 8 partidos), **Match of the Day** (un 3 contra 3 terminado en juego, el más disputado y de más
 nivel: prórroga, un gol de diferencia, goles y rango medio) y **Post magnets** (los cinco con más tiros al poste por
 partido, mínimo 8 partidos). Cada tarjeta lleva su imagen (1200×675, plantilla `crawler/video/daily.html`, sacada con el
-navegador sin ventana; si no se pueden hacer, sale solo el texto). Sale en el canal de los premios (webhook `DISCORD_WEBHOOK_TOTW`) o, si existe el secreto
-`DISCORD_WEBHOOK_DAILY`, en el canal de ese webhook. No menciona a nadie salvo que se ponga un rol en
+navegador sin ventana; si no se pueden hacer, sale solo el texto), y los títulos enlazan a la página del resumen en la web
+(`/daily`). Sale en `#daily-recap` (secreto `DISCORD_WEBHOOK_DAILY`); si falta ese secreto, en el canal de los premios
+(`DISCORD_WEBHOOK_TOTW`). No menciona a nadie salvo que se ponga un rol en
 `discordRoles.daily`. La primera vez no publica (empieza al día siguiente); se apaga con `"discordDaily": false` y se
 lanza a mano con «Run workflow» y `discord` = `daily`.
 

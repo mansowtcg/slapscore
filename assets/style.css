@@ -1551,3 +1551,15 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .obs-fx-it span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .evh-acts #m-obs svg{width:15px;height:15px}
 .wk-f{display:flex;flex-wrap:wrap;gap:4px 16px}
+/* Premios: el enlace de la barra de Rankings solo en el móvil (en el escritorio, Premios está en la barra de arriba) */
+@media (min-width:721px){.seg-links .m-only{display:none}}
+/* Resumen del día (/daily) */
+.home-chips a.hc{text-decoration:none!important}
+.dy-days{margin:-4px 0 8px}
+.dy-days .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.dy-days .seg::-webkit-scrollbar{display:none}
+.dy-days .seg button{flex:none;white-space:nowrap}
+.dy-days .seg button::first-letter,.dy-when::first-letter{text-transform:uppercase}
+.dy-when{margin:0 0 12px;font-size:13px;font-weight:600}
+#dy .aw-card .dy-l{padding-top:6px}
+#dy .aw-grid{align-items:start}

@@ -102,10 +102,10 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         continue-on-error: true
         env:
-          # direcciones secretas de los canales (webhooks): #team-of-the-week y #announcements
+          # direcciones secretas de los canales (webhooks): #team-of-the-week, #announcements y #daily-recap
           DISCORD_WEBHOOK_TOTW: ${{ secrets.DISCORD_WEBHOOK_TOTW }}
           DISCORD_WEBHOOK_NEWS: ${{ secrets.DISCORD_WEBHOOK_NEWS }}
-          # opcional: canal propio para el resumen diario (si no está, sale en el de los premios)
+          # resumen diario en #daily-recap (si falta, sale en el canal de los premios)
           DISCORD_WEBHOOK_DAILY: ${{ secrets.DISCORD_WEBHOOK_DAILY }}
           DISCORD_FORCE: ${{ github.event.inputs.discord }}
           DATA_DIR: data

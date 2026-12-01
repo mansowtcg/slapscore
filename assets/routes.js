@@ -10,6 +10,7 @@ export const PAGES = {
   records: { en: 'records', es: 'records', fr: 'records', de: 'rekorde', pt: 'recordes', tr: 'rekorlar', pl: 'rekordy' },
   racha: { en: 'on-fire', es: 'en-racha', fr: 'en-forme', de: 'in-form', pt: 'em-alta', tr: 'formda', pl: 'na-fali' },
   premios: { en: 'awards', es: 'premios', fr: 'recompenses', de: 'auszeichnungen', pt: 'premios', tr: 'oduller', pl: 'nagrody' },
+  resumen: { en: 'daily', es: 'resumen-diario', fr: 'recap-du-jour', de: 'tagesrueckblick', pt: 'resumo-do-dia', tr: 'gunluk-ozet', pl: 'podsumowanie-dnia' },
   eusl: { en: 'eusl', es: 'eusl', fr: 'eusl', de: 'eusl', pt: 'eusl', tr: 'eusl', pl: 'eusl' },
   notas: { en: 'how-we-rate', es: 'como-puntuamos', fr: 'notation', de: 'bewertung', pt: 'como-avaliamos', tr: 'notlandirma', pl: 'jak-oceniamy' },
   novedades: { en: 'whats-new', es: 'novedades', fr: 'nouveautes', de: 'neuigkeiten', pt: 'novidades', tr: 'yenilikler', pl: 'nowosci' },

@@ -283,9 +283,10 @@ const ICON = {
 // ---------- interfaz base ----------
 document.body.insertAdjacentHTML('afterbegin', emblemDefs());
 const APP = $('#app');
-// Menú de arriba: pocas entradas, como la barra inferior del móvil. Récords, premios y «En racha» van como pestañas
-// dentro de Rankings; «Cómo puntuamos» y Novedades, dentro de Info.
-const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,premios,racha'], ['eusl', 'EUSL'], ['novedades', 'Info', 'notas,legal']];
+// Menú de arriba: pocas entradas. Récords y «En racha» van como pestañas dentro de Rankings; Premios tiene la suya
+// (resumen del día, y equipo de la semana y jugador del mes), que en el móvil va dentro de Rankings; «Cómo puntuamos»
+// y Novedades, dentro de Info.
+const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['eusl', 'EUSL'], ['novedades', 'Info', 'notas,legal']];
 // Novedades: punto en el menú y aviso en la portada hasta que se vean (news.js)
 const NEWS_KEY = 'slapscore-news';
 const newsUnseen = () => { try { return (localStorage.getItem(NEWS_KEY) || '') < NEWS_DATE; } catch { return false; } };
@@ -314,7 +315,7 @@ APP.innerHTML = `
 <div class="wrap newbar" id="newbar" hidden><button type="button" id="btn-new">${esc(t('Hay partidos nuevos · Actualizar'))}</button></div>
 <main class="wrap" id="main" tabindex="-1"></main>
 <footer class="wrap foot" id="foot"></footer>
-<nav class="bnav" aria-label="${esc(t('Menú inferior'))}"><a href="#partidos" data-nav="partidos">${ICON.games}${esc(t('Partidos'))}</a><a href="#jugadores" data-nav="jugadores">${ICON.users}${esc(t('Jugadores'))}</a><a href="#rankings" data-nav="rankings" data-also="records,premios,racha">${ICON.trophy}${esc(t('Rankings'))}</a><a href="#eusl" data-nav="eusl">${ICON.league}EUSL</a><a href="#novedades" data-nav="novedades" data-also="notas,legal">${ICON.info}${esc(t('Info'))}${newsDot()}</a></nav>
+<nav class="bnav" aria-label="${esc(t('Menú inferior'))}"><a href="#partidos" data-nav="partidos">${ICON.games}${esc(t('Partidos'))}</a><a href="#jugadores" data-nav="jugadores">${ICON.users}${esc(t('Jugadores'))}</a><a href="#rankings" data-nav="rankings" data-also="records,premios,racha,resumen">${ICON.trophy}${esc(t('Rankings'))}</a><a href="#eusl" data-nav="eusl">${ICON.league}EUSL</a><a href="#novedades" data-nav="novedades" data-also="notas,legal">${ICON.info}${esc(t('Info'))}${newsDot()}</a></nav>
 <div id="itip"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="sheet-root"></div>`;
@@ -550,6 +551,7 @@ function route() {
   if (h.startsWith('cmp-')) { const [a, b] = h.slice(4).split('-'); return { view: 'compare', a, b: b || '' }; }
   if (h === 'records' || h === 'récords') return { view: 'records' };
   if (h === 'premios' || h === 'awards') return { view: 'premios' };
+  if (h === 'resumen') return { view: 'resumen' };
   if (h === 'novedades' || h === 'news' || h === 'whatsnew') return { view: 'novedades' };
   if (h === 'racha') return { view: 'racha' };
   // panel de administrador: #admin solo existe con la sesión iniciada (si no, es una dirección cualquiera);
@@ -559,10 +561,10 @@ function route() {
   return { view: ['jugadores', 'rankings', 'notas', 'eusl', 'legal'].includes(h) ? h : 'matches' };
 }
 function setNav(view) {
-  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', racha: 'racha', eusl: 'eusl', notas: 'notas', novedades: 'novedades' };
+  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', racha: 'racha', eusl: 'eusl', notas: 'notas', novedades: 'novedades' };
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
+  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore';
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
@@ -588,6 +590,7 @@ function prefetch(r) {
   if (r.view === 'match' && r.id) return loadMatch(r.key, r.id);
   if (r.view === 'player') return Promise.all([loadP(r.pid), loadAttr(), loadAwards().catch(() => null)]);
   if (r.view === 'premios') return loadAwards();
+  if (r.view === 'resumen') return loadDailyFile().catch(() => null);
   if (r.view === 'racha') return Promise.all([loadTop(), loadRecords().catch(() => null)]);
   if (r.view === 'compare') return Promise.all([loadP(r.a), r.b ? loadP(r.b) : null, loadAttr()]);
   if (r.view === 'jugadores') return loadTable(PF.win);
@@ -654,6 +657,7 @@ function render(r, tok) {
   if (r.view === 'rankings') return viewRankings(tok);
   if (r.view === 'records') return viewRecords(tok);
   if (r.view === 'premios') return viewAwards(tok);
+  if (r.view === 'resumen') return viewDaily(tok);
   if (r.view === 'racha') return viewHot(tok);
   if (r.view === 'eusl') return viewEusl(tok);
   if (r.view === 'notas') return viewMethod();
@@ -1038,7 +1042,7 @@ const supChips = (max) => homeSups.slice(0, max).map((r) => `<a class="sup-chip"
 // En el móvil las tarjetas de la derecha quedan debajo de toda la lista de partidos: arriba van dos accesos directos
 function drawHomeChips() {
   const el = $('#m-chips'); if (!el) return;
-  const a = homeDaily ? `<button type="button" class="hc" data-daily-open>${ICON.star}<span>${esc(t('Resumen del día'))}</span></button>` : '';
+  const a = homeDaily ? `<a class="hc" href="#resumen">${ICON.star}<span>${esc(t('Resumen del día'))}</span></a>` : '';
   const b = homeSups.length ? `<button type="button" class="hc" data-sup-open><span class="sup" aria-hidden="true">♥</span><span>${esc(t('Supporters'))}</span><i>${int(homeSups.length)}</i></button>` : '';
   el.innerHTML = a || b ? `<div class="home-chips">${a}${b}</div>` : '';
 }
@@ -1051,45 +1055,49 @@ function supportersSheet() {
 document.addEventListener('click', (e) => { if (e.target.closest('[data-sup-open]')) { e.preventDefault(); supportersSheet(); } });
 
 // ---------- resumen diario ----------
-// Cada día a las 12:00 (Madrid) sale en Discord el jugador del día, el partido del día y el ranking de palos de ayer;
-// el robot deja lo esencial en data/daily.json. La portada lo enseña y avisa una vez por resumen (una tira arriba),
-// siempre invitando a ver el top completo en el servidor.
+// Cada día a las 12:00 (Madrid) sale en el canal #daily-recap de Discord el jugador del día, el partido del día y el
+// ranking de palos de ayer; el robot lo deja en data/daily.json con los 6 días anteriores. La página «Resumen del día»
+// (/daily) lo enseña entero; la portada, lo esencial en una tarjeta y avisa una vez por resumen (una tira arriba).
 const DAILY_KEY = 'slapscore-daily';
 let dailyStripDay = '';   // resumen cuya tira se está enseñando en esta visita
+const loadDailyFile = () => remember('daily:' + S.ver, () => getJSON('data/daily.json'));
+// Los días del archivo (el último primero), sin los jugadores ocultos ni partidos quitados
+function dailyDays(j) {
+  if (!j || typeof j !== 'object') return [];
+  const hp = new Set((S.settings.hiddenPlayers || []).map(String)), okP = (x) => x && /^\d{1,12}$/.test(String(x.id)) && !hp.has(String(x.id));
+  return [j, ...(Array.isArray(j.prev) ? j.prev : [])].filter((d) => d && /^\d{4}-\d\d-\d\d$/.test(String(d.day))).map((d) => {
+    const m = d.motd && /^\d{4}-\d\d-\d\d\/\d\d$/.test(String(d.motd.key)) && !S.hidden.has(d.motd.id) && Array.isArray(d.motd.score) ? d.motd : null;
+    const motd = m ? { ...m, home: (m.home || []).filter(okP), away: (m.away || []).filter(okP), mvp: okP(m.mvp) ? m.mvp : null } : null;
+    return { ...d, potd: (d.potd || []).filter(okP), posts: (d.posts || []).filter(okP), motd };
+  }).filter((d) => d.potd.length || d.motd || d.posts.length);
+}
+// El de la portada: el último, si es reciente (si dejó de publicarse, no se anuncia uno viejo)
 function loadDaily() {
-  if (!discordUrl() || S.settings.discordDaily === false) return Promise.resolve(null);
-  return remember('daily:' + S.ver, () => getJSON('data/daily.json')).then((d) => {
-    if (!d || !/^\d{4}-\d\d-\d\d$/.test(String(d.day))) return null;
-    if ((Date.now() - dayDate(d.day).getTime()) > 3 * 86400000) return null;   // si dejó de publicarse, no se anuncia uno viejo
-    const hp = new Set((S.settings.hiddenPlayers || []).map(String)), okP = (x) => x && /^\d{1,12}$/.test(String(x.id)) && !hp.has(String(x.id));
-    const potd = (d.potd || []).filter(okP), posts = (d.posts || []).filter(okP);
-    const motd = d.motd && /^\d{4}-\d\d-\d\d\/\d\d$/.test(String(d.motd.key)) && !S.hidden.has(d.motd.id) && Array.isArray(d.motd.score) ? d.motd : null;
-    return potd.length || motd || posts.length ? { day: d.day, potd, posts, motd } : null;
+  return loadDailyFile().then((j) => {
+    const d = dailyDays(j)[0];
+    return d && (Date.now() - dayDate(d.day).getTime()) <= 3 * 86400000 ? d : null;
   }).catch(() => null);
 }
+const dyName = (p) => `<span class="nr"><span class="t">${esc(p.n)}${supMark(p.id)}</span>${rank(p.rk, 20)}</span>`;
 function dailyRows(d) {
   const lbl = (s) => `<div class="dy-l">${esc(t(s))}</div>`;
   let h = '';
   const p = d.potd[0];
-  if (p) h += lbl('Jugador del día') + `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${ICON.star}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${esc(p.n)}${supMark(p.id)}</span>${rank(p.rk, 20)}</span><span class="sub">${esc(pl(p.gp, 'partido', 'partidos'))}</span></span><span>${badge(p.rt)}</span></a>`;
+  if (p) h += lbl('Jugador del día') + `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${ICON.star}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0">${dyName(p)}<span class="sub">${esc(pl(p.gp, 'partido', 'partidos'))}</span></span><span>${badge(p.rt)}</span></a>`;
   const m = d.motd;
   if (m) h += lbl('Partido del día') + `<a class="mini" href="${matchHref(m.key, m.id)}"><div class="side">${crest(0, 34)}${esc(HOME())}</div><div class="sc">${int(m.score[0])}<i>-</i>${int(m.score[1])}</div><div class="side">${crest(1, 34)}${esc(AWAY())}</div></a>`;
   const x = d.posts[0];
-  if (x) h += lbl('Más palos por partido') + `<a class="lrow" href="#j-${esc(x.id)}"><span class="i">${ICON.target || ICON.flame}</span>${avatar(x.n, x.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${esc(x.n)}${supMark(x.id)}</span>${rank(x.rk, 20)}</span><span class="sub">${esc(pl(x.ph, 'palo', 'palos'))} · ${esc(pl(x.gp, 'partido', 'partidos'))}</span></span><span class="dy-v">${dec(x.per, 2)}</span></a>`;
+  if (x) h += lbl('Más palos por partido') + `<a class="lrow" href="#j-${esc(x.id)}"><span class="i">${ICON.target || ICON.flame}</span>${avatar(x.n, x.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0">${dyName(x)}<span class="sub">${esc(pl(x.ph, 'palo', 'palos'))} · ${esc(pl(x.gp, 'partido', 'partidos'))}</span></span><span class="dy-v">${dec(x.per, 2)}</span></a>`;
   return h;
 }
-const dailyCta = (d) => `<div class="dy-cta"><p class="muted">${esc(t('El top completo de cada día, con sus imágenes, sale en nuestro Discord.'))}</p><a class="btn discord" href="${esc(discordUrl())}" target="_blank" rel="noopener" data-dc data-close>${esc(t('Ver el top completo en Discord'))}${ICON.right}</a></div>`;
-const dailyCard = (d) => `<div class="card in daily"><div class="card-h"><h3>${esc(t('Resumen del día'))}</h3><small>${esc(DF_LONGDAY.format(dayDate(d.day)))}</small></div>${dailyRows(d)}${dailyCta(d)}</div>`;
-function dailySheet(d) {
-  openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Resumen del día'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
-    <div class="sheet-b daily" style="padding:0 0 4px"><p class="muted" style="margin:0;padding:0 16px 4px;font-size:13px">${esc(DF_LONGDAY.format(dayDate(d.day)))}</p>${dailyRows(d)}${dailyCta(d)}</div>`, 'dc-sheet');
-}
+const dailyCta = () => `<div class="dy-cta"><a class="btn" href="#resumen" data-close>${esc(t('Ver el resumen completo'))}${ICON.right}</a>${discordUrl() ? `<p class="muted">${esc(t('También sale cada día en el canal #daily-recap de nuestro Discord.'))}</p>` : ''}</div>`;
+const dailyCard = (d) => `<div class="card in daily"><div class="card-h"><h3>${esc(t('Resumen del día'))}</h3><small>${esc(DF_LONGDAY.format(dayDate(d.day)))}</small></div>${dailyRows(d)}${dailyCta()}</div>`;
 // La tira de aviso: una vez por resumen y navegador (sigue a la vista mientras dure esta visita)
 function dailyStrip(d) {
   let seen = ''; try { seen = localStorage.getItem(DAILY_KEY) || ''; } catch { return ''; }
   if (dailyStripDay !== d.day) { if (seen >= d.day) return ''; dailyStripDay = d.day; try { localStorage.setItem(DAILY_KEY, d.day); } catch {} }
   const p = d.potd[0];
-  return `<div class="news-banner daily-strip in" id="daily-strip-b" role="status"><span class="nb-ic">${ICON.star}</span><p><b>${esc(t('Nuevo resumen del día'))}</b> ${esc(p ? t('Jugador del día: {n}', { n: p.n }) : t('Partido del día y ranking de palos'))}</p><button type="button" class="btn sm" data-daily-open>${esc(t('Ver'))}</button><button type="button" class="nb-x" data-daily-x aria-label="${esc(t('Cerrar'))}" title="${esc(t('Cerrar'))}">✕</button></div>`;
+  return `<div class="news-banner daily-strip in" id="daily-strip-b" role="status"><span class="nb-ic">${ICON.star}</span><p><b>${esc(t('Nuevo resumen del día'))}</b> ${esc(p ? t('Jugador del día: {n}', { n: p.n }) : t('Partido del día y ranking de palos'))}</p><a class="btn sm" href="#resumen">${esc(t('Ver'))}</a><button type="button" class="nb-x" data-daily-x aria-label="${esc(t('Cerrar'))}" title="${esc(t('Cerrar'))}">✕</button></div>`;
 }
 async function fillDaily(tok) {
   const d = await loadDaily(); if (!live(tok)) return;
@@ -1097,10 +1105,10 @@ async function fillDaily(tok) {
   const slot = $('#daily-slot'); if (slot) slot.innerHTML = d ? dailyCard(d) : '';
   const st = $('#daily-strip'); if (st) st.innerHTML = d ? dailyStrip(d) : '';
 }
-document.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-daily-open]')) { e.preventDefault(); const d = await loadDaily(); if (d) dailySheet(d); }
-  else if (e.target.closest('[data-daily-x]')) { e.preventDefault(); dailyStripDay = 'x'; $$('#daily-strip-b').forEach((x) => x.remove()); }
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-daily-x]')) { e.preventDefault(); dailyStripDay = 'x'; $$('#daily-strip-b').forEach((x) => x.remove()); }
 });
+
 // Invitación al servidor de Discord de la comunidad (portada)
 function discordCard(cls = '') {
   const url = discordUrl(); if (!url) return '';
@@ -1233,7 +1241,7 @@ function pageKey(r) {
     case 'match': return 'partido';
     case 'compare': return 'cmp';
     case 'jugadores': return 'tabla';
-    case 'rankings': case 'records': case 'premios': case 'racha': case 'eusl': case 'notas': case 'legal': case 'novedades': return r.view;
+    case 'rankings': case 'records': case 'premios': case 'resumen': case 'racha': case 'eusl': case 'notas': case 'legal': case 'novedades': return r.view;
     case 'admin': return null;
     default: return r.day && r.day !== today() ? 'dia' : 'home';
   }
@@ -2328,7 +2336,7 @@ function drawPlayers(all) {
 // =====================================================================
 // RANKINGS
 // =====================================================================
-const rkTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Secciones'))}"><a href="#rankings" aria-current="${on === 'rankings' ? 'page' : 'false'}">${esc(t('Rankings'))}</a><a href="#records" aria-current="${on === 'records' ? 'page' : 'false'}">${esc(t('Récords'))}</a><a href="#premios" aria-current="${on === 'premios' ? 'page' : 'false'}">${esc(t('Premios'))}</a><a href="#racha" aria-current="${on === 'racha' ? 'page' : 'false'}">${esc(t('En racha'))}</a></div>`;
+const rkTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Secciones'))}"><a href="#rankings" aria-current="${on === 'rankings' ? 'page' : 'false'}">${esc(t('Rankings'))}</a><a href="#records" aria-current="${on === 'records' ? 'page' : 'false'}">${esc(t('Récords'))}</a><a class="m-only" href="#premios" aria-current="${on === 'premios' ? 'page' : 'false'}">${esc(t('Premios'))}</a><a href="#racha" aria-current="${on === 'racha' ? 'page' : 'false'}">${esc(t('En racha'))}</a></div>`;
 const RK = { win: 'a' };
 async function viewRankings(tok) {
   MAIN.innerHTML = `${rkTabs('rankings')}<h1 class="h1 in">${esc(t('Rankings'))}</h1><p class="lead">${esc(t('Los mejores de la comunidad en partidas públicas. Las medias piden un mínimo de partidos para contar.'))}</p>
@@ -2418,7 +2426,7 @@ function drawRecords(R0) {
 // PREMIOS
 // =====================================================================
 async function viewAwards(tok) {
-  MAIN.innerHTML = `${rkTabs('premios')}<h1 class="h1 in">${esc(t('Premios'))}</h1><div id="aw">${skeletonList(6)}</div>`;
+  MAIN.innerHTML = `${awTabs('premios')}<h1 class="h1 in">${esc(t('Premios'))}</h1><div id="aw">${skeletonList(6)}</div>`;
   let A; try { A = await loadAwards(); } catch (e) { if (!live(tok)) return; if (e.status === 404) { $('#aw').innerHTML = `<div class="card empty">${esc(t('Los premios aparecerán en unos minutos.'))}</div>`; return; } errorBox(e); return; }
   if (!live(tok)) return;
   const W = A.week || {}, M = A.month || {};
@@ -2450,6 +2458,54 @@ async function viewAwards(tok) {
     else shareImage('month', { list: ml.slice(0, 3), label: awMonth(M.last.m) }, `slapscore-jugador-mes-${M.last.m}.png`);
   }));
 }
+// Pestañas de Premios: lo de cada día (como #daily-recap en Discord) y lo de cada semana y mes (#team-of-the-week)
+const awTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Premios'))}"><a href="#resumen" aria-current="${on === 'resumen' ? 'page' : 'false'}">${esc(t('Del día'))}</a><a href="#premios" aria-current="${on === 'premios' ? 'page' : 'false'}">${esc(t('Semana y mes'))}</a></div>`;
+
+// =====================================================================
+// RESUMEN DEL DÍA (data/daily.json): el mismo que sale a las 12:00 en Discord, entero y con los días anteriores
+// =====================================================================
+const DY = { day: '' };
+const DF_DYCHIP = new Intl.DateTimeFormat(LOC, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+async function viewDaily(tok) {
+  MAIN.innerHTML = `${awTabs('resumen')}<h1 class="h1 in">${esc(t('Resumen del día'))}</h1><div id="dy" class="daily">${skeletonList(6)}</div>`;
+  let j = null; try { j = await loadDailyFile(); } catch (e) { if (!live(tok)) return; if (e.status !== 404) { errorBox(e); return; } }
+  if (!live(tok)) return;
+  const days = dailyDays(j);
+  if (!days.length) { $('#dy').innerHTML = `<div class="card empty in">${esc(t('El resumen del día aparecerá aquí a las 12:00 (hora de Madrid).'))}</div>`; return; }
+  if (!days.some((d) => d.day === DY.day)) DY.day = days[0].day;
+  drawDaily(days);
+}
+function drawDaily(days) {
+  const el = $('#dy'); if (!el) return;
+  const d = days.find((x) => x.day === DY.day) || days[0], yday = yesterday();
+  const chip = (x) => (x.day === yday ? t('Ayer') : DF_DYCHIP.format(dayDate(x.day)));
+  const chips = days.length > 1 ? `<div class="toolbar dy-days in"><div class="seg" role="group" aria-label="${esc(t('Día'))}">${days.map((x) => `<button type="button" data-dd="${esc(x.day)}" aria-pressed="${x.day === d.day}">${esc(chip(x))}</button>`).join('')}</div></div>` : '';
+  const sub = (x) => [pl(x.gp, 'partido', 'partidos'), x.w != null ? `${pct(x.w / (x.gp || 1))} ${t('victorias')}` : '', x.mvp ? `${int(x.mvp)} MVP` : '', x.g != null ? `${int(x.g)} ${t('G')} · ${int(x.as || 0)} ${t('A')}` : ''].filter(Boolean).join(' · ');
+  const prow = (x, i) => `<a class="lrow" href="#j-${esc(x.id)}"><span class="i">${i + 1}</span>${avatar(x.n, x.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0">${dyName(x)}<span class="sub">${esc(sub(x))}</span></span>${badge(x.rt)}</a>`;
+  const c = d.potd[0];
+  const potd = `<section class="card in aw-card"><div class="card-h"><h2>${esc(t('Jugador del día'))}</h2><small>${esc(t('mín. {n} PJ', { n: d.min || 8 }))}</small></div>
+    ${c ? `<a class="aw-champ" href="#j-${esc(c.id)}">${avatar(c.n, c.id, 'lg')}<span class="aw-cn"><span class="nr"><b>${esc(c.n)}</b>${supMark(c.id)}${rank(c.rk, 24)}</span><small>${esc(sub(c))}</small></span>${badge(c.rt, 'md')}</a>${d.potd.slice(1).map((x, i) => prow(x, i + 1)).join('')}<div style="height:8px"></div>`
+      : `<div class="card-b muted">${esc(t('Nadie llegó a {n} partidos públicos ese día.', { n: d.min || 8 }))}</div>`}</section>`;
+  const m = d.motd;
+  let motd = '';
+  if (m) {
+    const mvpId = m.mvp && String(m.mvp.id);
+    const team = (l) => l.map((p) => `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${String(p.id) === mvpId ? ICON.star : ''}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0">${dyName(p)}<span class="sub">${int(p.g)} ${esc(t('G'))} · ${int(p.a)} ${esc(t('A'))}${String(p.id) === mvpId ? ' · MVP' : ''}</span></span>${badge(p.rt)}</a>`).join('');
+    const lines = (m.home || []).length && (m.away || []).length
+      ? `<div class="dy-l">${esc(HOME())}</div>${team(m.home)}<div class="dy-l">${esc(AWAY())}</div>${team(m.away)}`
+      : m.mvp ? `<div class="dy-l">MVP</div>${team([m.mvp])}` : '';
+    motd = `<section class="card in aw-card"><div class="card-h"><h2>${esc(t('Partido del día'))}</h2><small>${esc([m.ot ? t('Final en prórroga') : '', m.arena || ''].filter(Boolean).join(' · '))}</small></div>
+      <a class="mini" href="${matchHref(m.key, m.id)}"><div class="side">${crest(0, 34)}${esc(HOME())}</div><div class="sc">${int(m.score[0])}<i>-</i>${int(m.score[1])}</div><div class="side">${crest(1, 34)}${esc(AWAY())}</div></a>
+      ${lines}<div class="card-b aw-acts"><a class="btn sm" href="${matchHref(m.key, m.id)}">${esc(t('Ver el partido'))}${ICON.right}</a></div></section>`;
+  }
+  const posts = d.posts.length ? `<section class="card in"><div class="card-h"><h3>${esc(t('Más palos por partido'))}</h3><small>${esc(t('mín. {n} PJ', { n: d.min || 8 }))}</small></div><div style="padding-bottom:8px">${d.posts.map((x, i) => `<a class="lrow" href="#j-${esc(x.id)}"><span class="i">${i + 1}</span>${avatar(x.n, x.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0">${dyName(x)}<span class="sub">${esc(pl(x.ph, 'palo', 'palos'))} · ${esc(pl(x.gp, 'partido', 'partidos'))}</span></span><span class="dy-v">${dec(x.per, 2)}</span></a>`).join('')}</div></section>` : '';
+  const dc = discordUrl() ? `<section class="card in"><div class="card-h"><h3>${esc(t('Cada día en Discord'))}</h3></div><div class="dy-cta"><p class="muted">${esc(t('Sale cada día a las 12:00 (hora de Madrid) en el canal #daily-recap de nuestro Discord, con sus imágenes.'))}</p><a class="btn discord" href="${esc(discordUrl())}" target="_blank" rel="noopener" data-dc>${esc(t('Ver el canal en Discord'))}${ICON.right}</a></div></section>` : '';
+  el.innerHTML = `<p class="lead">${esc(t('Lo mejor de las partidas públicas de cada día: el jugador con mejor nota media, el partido más disputado y de más nivel y quién más tiros manda al poste.'))}</p>${chips}
+    <p class="muted dy-when">${esc(DF_LONGDAY.format(dayDate(d.day)))}${d.games ? ` · ${esc(t('{g} partidos públicos y {p} jugadores', { g: int(d.games), p: int(d.players) }))}` : ''}</p>
+    <div class="aw-grid">${potd}${motd}</div>${posts || dc ? `<div class="aw-grid">${posts}${dc}</div>` : ''}`;
+  $$('[data-dd]', el).forEach((b) => b.addEventListener('click', () => { DY.day = b.getAttribute('data-dd'); drawDaily(days); }));
+}
+
 // Premios de un jugador (para su perfil): veces en el equipo de la semana y meses como jugador del mes
 function awardsOf(pid) {
   const A = S.awards; if (!A || !A.hist) return null;

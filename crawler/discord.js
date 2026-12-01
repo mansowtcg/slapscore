@@ -1,8 +1,10 @@
 // Avisos automáticos en el servidor de Discord de SlapScore, con webhooks (sin bot):
-//   · equipo de la semana (lunes por la tarde) y jugador del mes (día 1 por la tarde), con la imagen de la web
-//   · novedades de la web, cuando sube NEWS_DATE (assets/news.js)
-// Cada webhook es la dirección secreta de un canal: van en los secretos del repositorio (DISCORD_WEBHOOK_TOTW y
-// DISCORD_WEBHOOK_NEWS) y nunca se escriben en el registro. Lo ya publicado se apunta en data/_int/discord.json.
+//   · equipo de la semana (lunes por la tarde) y jugador del mes (día 1 por la tarde), con la imagen de la web: #team-of-the-week
+//   · resumen diario (jugador y partido del día y ranking de palos de ayer, a las 12:00): #daily-recap
+//   · novedades de la web, cuando sube NEWS_DATE (assets/news.js), y el sorteo: #announcements
+// Cada webhook es la dirección secreta de un canal: van en los secretos del repositorio (DISCORD_WEBHOOK_TOTW,
+// DISCORD_WEBHOOK_DAILY y DISCORD_WEBHOOK_NEWS) y nunca se escriben en el registro. Sin DISCORD_WEBHOOK_DAILY, el
+// resumen diario sale en el canal del equipo de la semana. Lo ya publicado se apunta en data/_int/discord.json.
 //
 //   node crawler/discord.js plan     qué toca publicar ahora (una palabra por línea: totw, month, news)
 //   node crawler/discord.js render   imágenes de lo que toca (necesita Playwright: PW_DIR = carpeta con node_modules)
@@ -102,7 +104,7 @@ export function dailyMessage(day, D, roles = {}, has = {}) {
   const ping = roleOk(roles.daily) ? { content: `<@&${roles.daily}>`, allowed_mentions: { parse: [], roles: [roles.daily] } } : { allowed_mentions: { parse: [] } };
   const who = (p) => `[${md(p.n)}](${SITE}/player/${p.id})`, when = DAY_LONG.format(new Date(day + 'T12:00:00Z')), embeds = [];
   const pic = (k) => (has[k] ? { image: { url: `attachment://${DAILY_FILES[k]}` } } : {});
-  if (D.potd.length) embeds.push({ title: `⭐ Player of the Day · ${when}`, color: COLOR, description: D.potd.map(line).join('\n'), ...pic('potd'),
+  if (D.potd.length) embeds.push({ title: `⭐ Player of the Day · ${when}`, url: `${SITE}/daily`, color: COLOR, description: D.potd.map(line).join('\n'), ...pic('potd'),
     footer: { text: `Best average rating in public matches (min. ${D.min}) · ${D.games.toLocaleString('en-GB')} matches played` } });
   if (D.motd) {
     const m = D.motd, names = (l) => l.map((p) => `${md(p.n)} ${Number(p.rt).toFixed(1)}`).join(' · ');
@@ -110,7 +112,7 @@ export function dailyMessage(day, D, roles = {}, has = {}) {
       ...pic('motd'), description: `**Home** · ${names(m.home)}\n**Away** · ${names(m.away)}${m.mvp ? `\n\nMVP: **${who(m.mvp)}** · ${Number(m.mvp.rt).toFixed(1)} · ${m.mvp.g}G ${m.mvp.a}A${m.mvp.sv ? ` ${m.mvp.sv}SV` : ''}` : ''}`,
       footer: { text: `The closest, highest-level 3v3 of the day${m.arena ? ` · ${m.arena}` : ''}` } });
   }
-  if (D.posts.length) embeds.push({ title: '🥅 Post magnets', color: 0x8a94a6, ...pic('posts'),
+  if (D.posts.length) embeds.push({ title: '🥅 Post magnets', url: `${SITE}/daily`, color: 0x8a94a6, ...pic('posts'),
     description: D.posts.map((x, i) => `**${i + 1}. ${who(x)}** · ${x.per.toFixed(2)} per match · ${x.ph} posts in ${x.gp} matches`).join('\n'),
     footer: { text: `Most shots off the post per match (min. ${D.min} matches) · slapscore.app` } });
   return { ...base, ...ping, embeds };
@@ -236,23 +238,36 @@ export async function render(kinds, { dir = IMG, names = FILES, jpeg = false } =
   });
 }
 
-// Para la web: lo esencial del último resumen diario publicado en Discord (data/daily.json). La portada lo anuncia
-// («ya hay jugador y partido del día») e invita a verlo entero en el servidor. Solo se reescribe si cambia de día.
+// Para la web (data/daily.json): el último resumen diario publicado en Discord y los de los días anteriores, para la
+// página «Resumen del día» (/daily) y la tarjeta de la portada. Arriba van los campos del último día (como siempre) y
+// en «prev» los anteriores, del más nuevo al más viejo. Solo se reescribe si cambia de día.
+export const WEB_DAYS = 7;
+const webPl = (x) => ({ id: x.id, n: x.n, rk: x.rk || '', gp: x.gp });
 export function dailyWeb(day, D) {
   if (!D || (!D.potd.length && !D.motd && !D.posts.length)) return null;
-  const pl = (x) => ({ id: x.id, n: x.n, rk: x.rk || '', gp: x.gp });
+  const m = D.motd, side = (l) => l.map((p) => ({ id: p.id, n: p.n, rk: p.rk || '', rt: p.rt, g: p.g, a: p.a }));
   return { day, games: D.games, players: D.players, min: D.min,
-    potd: D.potd.slice(0, 3).map((x) => ({ ...pl(x), rt: x.rt })),
-    posts: D.posts.slice(0, 3).map((x) => ({ ...pl(x), ph: x.ph, per: x.per })),
-    motd: D.motd ? { id: D.motd.id, key: D.motd.key, ot: D.motd.ot, score: D.motd.score, mvp: D.motd.mvp ? { id: D.motd.mvp.id, n: D.motd.mvp.n, rt: D.motd.mvp.rt } : null } : null };
+    potd: D.potd.slice(0, 3).map((x) => ({ ...webPl(x), rt: x.rt, w: x.w, mvp: x.mvp, g: x.g, as: x.as })),
+    posts: D.posts.slice(0, 5).map((x) => ({ ...webPl(x), ph: x.ph, per: x.per })),
+    motd: m ? { id: m.id, key: m.key, ot: m.ot, score: m.score, arena: m.arena || '', home: side(m.home || []), away: side(m.away || []),
+      mvp: m.mvp ? { id: m.mvp.id, n: m.mvp.n, rt: m.mvp.rt, g: m.mvp.g, a: m.mvp.a, sv: m.mvp.sv || 0 } : null } : null };
 }
+// Quién sale en un día (para rehacerlo si alguien pide no aparecer)
+const webIds = (j) => [...(j.potd || []), ...(j.posts || []), ...((j.motd && [j.motd.mvp, ...(j.motd.home || []), ...(j.motd.away || [])]) || [])].filter(Boolean).map((x) => String(x.id));
 export async function syncDailyWeb(day, hidden) {
   const file = path.join(DATA, 'daily.json');
-  // ya está el de ese día (salvo que salga en él alguien que ha pedido no aparecer: entonces se rehace)
-  try { const j = JSON.parse(await fs.readFile(file, 'utf8')); if (j.day === day && ![...(j.potd || []), ...(j.posts || []), j.motd && j.motd.mvp].some((x) => x && hidden.has(String(x.id)))) return; } catch {}
-  let out = null; try { out = dailyWeb(day, computeDaily(await loadDay(DATA, day), { hidden })); } catch {}
-  if (!out) return;
-  await fs.writeFile(file, JSON.stringify(out)); console.log(`Resumen diario para la web: ${day}`);
+  // ya está el de ese día, con los anteriores (salvo que salga alguien que ha pedido no aparecer: entonces se rehace)
+  try {
+    const j = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (j.day === day && Array.isArray(j.prev) && ![j, ...j.prev].some((x) => webIds(x).some((id) => hidden.has(id)))) return;
+  } catch {}
+  const days = [];
+  for (let i = 0; i < WEB_DAYS; i++) {
+    const d = dayAdd(day, -i);
+    let out = null; try { out = dailyWeb(d, computeDaily(await loadDay(DATA, d), { hidden })); } catch {}
+    if (out) days.push(out); else if (i === 0) return;   // sin el del día, se deja el que había
+  }
+  await fs.writeFile(file, JSON.stringify({ ...days[0], prev: days.slice(1) })); console.log(`Resumen diario para la web: ${day} (+${days.length - 1} días antes)`);
 }
 
 async function main() {
