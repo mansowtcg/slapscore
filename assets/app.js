@@ -285,8 +285,8 @@ document.body.insertAdjacentHTML('afterbegin', emblemDefs());
 const APP = $('#app');
 // Menú de arriba: pocas entradas. Récords y «En racha» van como pestañas dentro de Rankings; Premios tiene la suya
 // (resumen del día, y equipo de la semana y jugador del mes), que en el móvil va dentro de Rankings; «Cómo puntuamos»
-// y Novedades, dentro de Info.
-const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['eusl', 'EUSL'], ['novedades', 'Info', 'notas,legal']];
+// y Novedades, dentro de Info. Los minijuegos, en el móvil, desde los accesos de la portada.
+const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['eusl', 'EUSL'], ['novedades', 'Info', 'notas,legal']];
 // Novedades: punto en el menú y aviso en la portada hasta que se vean (news.js)
 const NEWS_KEY = 'slapscore-news';
 const newsUnseen = () => { try { return (localStorage.getItem(NEWS_KEY) || '') < NEWS_DATE; } catch { return false; } };
@@ -552,6 +552,7 @@ function route() {
   if (h === 'records' || h === 'récords') return { view: 'records' };
   if (h === 'premios' || h === 'awards') return { view: 'premios' };
   if (h === 'resumen') return { view: 'resumen' };
+  if (h === 'juegos') return { view: 'juegos' };
   if (h === 'novedades' || h === 'news' || h === 'whatsnew') return { view: 'novedades' };
   if (h === 'racha') return { view: 'racha' };
   // panel de administrador: #admin solo existe con la sesión iniciada (si no, es una dirección cualquiera);
@@ -561,10 +562,10 @@ function route() {
   return { view: ['jugadores', 'rankings', 'notas', 'eusl', 'legal'].includes(h) ? h : 'matches' };
 }
 function setNav(view) {
-  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', racha: 'racha', eusl: 'eusl', notas: 'notas', novedades: 'novedades' };
+  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', notas: 'notas', novedades: 'novedades' };
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
+  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore';
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
@@ -658,6 +659,7 @@ function render(r, tok) {
   if (r.view === 'records') return viewRecords(tok);
   if (r.view === 'premios') return viewAwards(tok);
   if (r.view === 'resumen') return viewDaily(tok);
+  if (r.view === 'juegos') return viewGames(tok);
   if (r.view === 'racha') return viewHot(tok);
   if (r.view === 'eusl') return viewEusl(tok);
   if (r.view === 'notas') return viewMethod();
@@ -1044,7 +1046,8 @@ function drawHomeChips() {
   const el = $('#m-chips'); if (!el) return;
   const a = homeDaily ? `<a class="hc" href="#resumen">${ICON.star}<span>${esc(t('Resumen del día'))}</span></a>` : '';
   const b = homeSups.length ? `<button type="button" class="hc" data-sup-open><span class="sup" aria-hidden="true">♥</span><span>${esc(t('Supporters'))}</span><i>${int(homeSups.length)}</i></button>` : '';
-  el.innerHTML = a || b ? `<div class="home-chips">${a}${b}</div>` : '';
+  const g = `<a class="hc" href="#juegos">${ICON.games}<span>${esc(t('Minijuegos'))}</span></a>`;
+  el.innerHTML = `<div class="home-chips">${a}${g}${b}</div>`;
 }
 function supportersSheet() {
   if (!homeSups.length) return;
@@ -1241,7 +1244,7 @@ function pageKey(r) {
     case 'match': return 'partido';
     case 'compare': return 'cmp';
     case 'jugadores': return 'tabla';
-    case 'rankings': case 'records': case 'premios': case 'resumen': case 'racha': case 'eusl': case 'notas': case 'legal': case 'novedades': return r.view;
+    case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'notas': case 'legal': case 'novedades': return r.view;
     case 'admin': return null;
     default: return r.day && r.day !== today() ? 'dia' : 'home';
   }
@@ -1412,7 +1415,7 @@ function drawRight(st, top) {
     `<a class="lrow" href="${matchHref(p.k, p.i)}"><span class="i">${i + 1}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span style="display:flex;align-items:center;gap:6px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis">${esc(p.n)}</span>${rank(p.rk, 20, { approx: p.ap })}</span><span class="sub">${p.g} ${t('G')} · ${p.as} ${t('A')} · ${p.s[0]}-${p.s[1]}</span></span>${badge(p.rt)}</a>`).join('')}</div></div>`;
   html += `<div id="tw-slot">${teamWeekCard(top)}</div>`;
   html += hotCard(top);
-  html += `<div id="daily-slot"></div>`;
+  html += `<div id="daily-slot"></div>${gamesCard()}`;
   html += supportersCard();
   html += supportCard();
   html += discordCard();
@@ -2504,6 +2507,20 @@ function drawDaily(days) {
     <p class="muted dy-when">${esc(DF_LONGDAY.format(dayDate(d.day)))}${d.games ? ` · ${esc(t('{g} partidos públicos y {p} jugadores', { g: int(d.games), p: int(d.players) }))}` : ''}</p>
     <div class="aw-grid">${potd}${motd}</div>${posts || dc ? `<div class="aw-grid">${posts}${dc}</div>` : ''}`;
   $$('[data-dd]', el).forEach((b) => b.addEventListener('click', () => { DY.day = b.getAttribute('data-dd'); drawDaily(days); }));
+}
+
+// =====================================================================
+// MINIJUEGOS (assets/games.js, se carga al entrar): «Adivina la nota», «Más o menos» y la porra semanal
+// =====================================================================
+const GAMES = [['nota', 'Adivina la nota', 'La nota real de 5 actuaciones de ayer'], ['hl', 'Más o menos', '¿Quién tiene más? Llega lo más lejos posible'], ['porra', 'Porra semanal', 'Elige el equipo de la semana']];
+const gamesCard = () => `<div class="card in gm-home"><div class="card-h"><h3>${esc(t('Minijuegos'))}</h3><a href="#juegos">${esc(t('Nuevos cada día'))}</a></div><div style="padding-bottom:8px">${GAMES.map(([k, n, d]) => `<a class="lrow" href="#juegos" data-gtab="${k}"><span class="i">${ICON[k === 'nota' ? 'star' : k === 'hl' ? 'vs' : 'trophy']}</span><span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="t">${esc(t(n))}</span><span class="sub">${esc(t(d))}</span></span>${ICON.right}</a>`).join('')}</div></div>`;
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-gtab]'); if (a) { try { localStorage.setItem('slapscore-g-tab', JSON.stringify({ k: a.getAttribute('data-gtab') })); } catch {} } });
+async function viewGames(tok) {
+  MAIN.innerHTML = skeletonList(4);
+  try {
+    const M = await import('./games.js');
+    if (live(tok)) await M.mount(MAIN, { ...ctx(), t, esc, ICON, LANG, fmtR, rcls, pct, pl, fold, matchHref, awRange, DF_DM, DF_LONGDAY, dayDate, today, skeletonList, errorBox, copyText, trackEvent, loadAwards, loadTable }, () => live(tok));
+  } catch (e) { if (live(tok)) errorBox(e); }
 }
 
 // Premios de un jugador (para su perfil): veces en el equipo de la semana y meses como jugador del mes
