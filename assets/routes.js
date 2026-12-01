@@ -13,6 +13,7 @@ export const PAGES = {
   juegos: { en: 'games', es: 'minijuegos', fr: 'mini-jeux', de: 'minispiele', pt: 'minijogos', tr: 'oyunlar', pl: 'minigry' },
   resumen: { en: 'daily', es: 'resumen-diario', fr: 'recap-du-jour', de: 'tagesrueckblick', pt: 'resumo-do-dia', tr: 'gunluk-ozet', pl: 'podsumowanie-dnia' },
   eusl: { en: 'eusl', es: 'eusl', fr: 'eusl', de: 'eusl', pt: 'eusl', tr: 'eusl', pl: 'eusl' },
+  eurocups: { en: 'euro-cups', es: 'euro-cups', fr: 'euro-cups', de: 'euro-cups', pt: 'euro-cups', tr: 'euro-cups', pl: 'euro-cups' },
   notas: { en: 'how-we-rate', es: 'como-puntuamos', fr: 'notation', de: 'bewertung', pt: 'como-avaliamos', tr: 'notlandirma', pl: 'jak-oceniamy' },
   novedades: { en: 'whats-new', es: 'novedades', fr: 'nouveautes', de: 'neuigkeiten', pt: 'novidades', tr: 'yenilikler', pl: 'nowosci' },
   legal: { en: 'legal', es: 'aviso-legal', fr: 'mentions-legales', de: 'impressum', pt: 'aviso-legal', tr: 'yasal', pl: 'nota-prawna' },

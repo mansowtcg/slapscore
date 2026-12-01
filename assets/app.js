@@ -143,6 +143,7 @@ const loadTop = () => remember('top:' + fileVer('top'), () => getJSON('data/top.
 const loadAttr = () => remember('at:' + fileVer('attr'), () => getJSON('data/attr.json', fileVer('attr')));
 const loadRecords = () => remember('rec:' + fileVer('records'), () => getJSON('data/records.json', fileVer('records')));
 const loadEusl = () => remember('eu:' + fileVer('eusl'), () => getJSON('data/eusl.json', fileVer('eusl')));
+const loadEc = () => remember('ec:' + fileVer('eurocups'), () => getJSON('data/eurocups.json', fileVer('eurocups')));
 const loadAwards = () => remember('aw:' + fileVer('awards'), () => getJSON('data/awards.json', fileVer('awards')).then((a) => { S.awards = a; return a; }));
 // Compatibilidad con el panel de administrador: { id: { n, rk, mmr, a: { gp } } }
 async function loadPlayers() { const rows = await loadSearch(); const o = {}; for (const r of rows) o[r[0]] = { n: r[1], rk: r[2], mmr: r[3], a: { gp: r[4] } }; return o; }
@@ -286,7 +287,7 @@ const APP = $('#app');
 // Menú de arriba: pocas entradas. Récords y «En racha» van como pestañas dentro de Rankings; Premios tiene la suya
 // (resumen del día, y equipo de la semana y jugador del mes), que en el móvil va dentro de Rankings; «Cómo puntuamos»
 // y Novedades, dentro de Info. Los minijuegos, en el móvil, desde los accesos de la portada.
-const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['eusl', 'EUSL'], ['novedades', 'Info', 'notas,legal']];
+const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['eusl', 'Ligas', 'eurocups'], ['novedades', 'Info', 'notas,legal']];
 // Novedades: punto en el menú y aviso en la portada hasta que se vean (news.js)
 const NEWS_KEY = 'slapscore-news';
 const newsUnseen = () => { try { return (localStorage.getItem(NEWS_KEY) || '') < NEWS_DATE; } catch { return false; } };
@@ -315,7 +316,7 @@ APP.innerHTML = `
 <div class="wrap newbar" id="newbar" hidden><button type="button" id="btn-new">${esc(t('Hay partidos nuevos · Actualizar'))}</button></div>
 <main class="wrap" id="main" tabindex="-1"></main>
 <footer class="wrap foot" id="foot"></footer>
-<nav class="bnav" aria-label="${esc(t('Menú inferior'))}"><a href="#partidos" data-nav="partidos">${ICON.games}${esc(t('Partidos'))}</a><a href="#jugadores" data-nav="jugadores">${ICON.users}${esc(t('Jugadores'))}</a><a href="#rankings" data-nav="rankings" data-also="records,premios,racha,resumen">${ICON.trophy}${esc(t('Rankings'))}</a><a href="#eusl" data-nav="eusl">${ICON.league}EUSL</a><a href="#novedades" data-nav="novedades" data-also="notas,legal">${ICON.info}${esc(t('Info'))}${newsDot()}</a></nav>
+<nav class="bnav" aria-label="${esc(t('Menú inferior'))}"><a href="#partidos" data-nav="partidos">${ICON.games}${esc(t('Partidos'))}</a><a href="#jugadores" data-nav="jugadores">${ICON.users}${esc(t('Jugadores'))}</a><a href="#rankings" data-nav="rankings" data-also="records,premios,racha,resumen">${ICON.trophy}${esc(t('Rankings'))}</a><a href="#eusl" data-nav="eusl" data-also="eurocups">${ICON.league}${esc(t('Ligas'))}</a><a href="#novedades" data-nav="novedades" data-also="notas,legal">${ICON.info}${esc(t('Info'))}${newsDot()}</a></nav>
 <div id="itip"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="sheet-root"></div>`;
@@ -553,6 +554,7 @@ function route() {
   if (h === 'premios' || h === 'awards') return { view: 'premios' };
   if (h === 'resumen') return { view: 'resumen' };
   if (h === 'juegos') return { view: 'juegos' };
+  if (h === 'eurocups') return { view: 'eurocups' };
   if (h === 'novedades' || h === 'news' || h === 'whatsnew') return { view: 'novedades' };
   if (h === 'racha') return { view: 'racha' };
   // panel de administrador: #admin solo existe con la sesión iniciada (si no, es una dirección cualquiera);
@@ -562,10 +564,10 @@ function route() {
   return { view: ['jugadores', 'rankings', 'notas', 'eusl', 'legal'].includes(h) ? h : 'matches' };
 }
 function setNav(view) {
-  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', notas: 'notas', novedades: 'novedades' };
+  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', eurocups: 'eurocups', notas: 'notas', novedades: 'novedades' };
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
+  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore';
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
@@ -598,6 +600,7 @@ function prefetch(r) {
   if (r.view === 'rankings') return loadRankings();
   if (r.view === 'records') return loadRecords();
   if (r.view === 'eusl') return loadEusl();
+  if (r.view === 'eurocups') return loadEc().catch(() => null);
   if (r.view === 'matches') { const d = pickDay(r.day); return d ? Promise.all([loadMeta(d).then((m) => firstChunks(d, m)), loadTop(), loadAwards().catch(() => null)]) : null; }
   return null;
 }
@@ -662,6 +665,7 @@ function render(r, tok) {
   if (r.view === 'juegos') return viewGames(tok);
   if (r.view === 'racha') return viewHot(tok);
   if (r.view === 'eusl') return viewEusl(tok);
+  if (r.view === 'eurocups') return viewEuroCups(tok);
   if (r.view === 'notas') return viewMethod();
   if (r.view === 'novedades') return viewNews();
   if (r.view === 'legal') return viewLegal(tok);
@@ -1244,7 +1248,7 @@ function pageKey(r) {
     case 'match': return 'partido';
     case 'compare': return 'cmp';
     case 'jugadores': return 'tabla';
-    case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'notas': case 'legal': case 'novedades': return r.view;
+    case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'eurocups': case 'notas': case 'legal': case 'novedades': return r.view;
     case 'admin': return null;
     default: return r.day && r.day !== today() ? 'dia' : 'home';
   }
@@ -1424,7 +1428,7 @@ function drawRight(st, top) {
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${rank(p.rk, 26)}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span>${esc(p.n)}${supMark(p.id)}</span><span class="sub">${esc(p.rank || '')}</span></span><span class="v">${int(p.mmr)}</span></a>`).join('')}</div></div>`;
   if (top && top.active && top.active.length) html += `<div class="card in"><div class="card-h"><h3>${esc(t('Más activos'))}</h3><small>${esc(t('7 días'))}</small></div><div style="padding-bottom:8px">${top.active.slice(0, 5).map((p, i) =>
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${esc(p.n)}${supMark(p.id)}</span>${rank(p.rk, 20)}</span><span class="sub">${esc(pl(p.gp, 'partido', 'partidos'))}</span></span>${badge(p.avg)}</a>`).join('')}</div></div>`;
-  html += `<div class="card in links"><a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>EUSL</b><small>${esc(t('Clasificación y resultados de la liga'))}</small></span>${ICON.right}</a></div>`;
+  html += `<div class="card in links"><a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>${esc(t('Ligas'))}</b><small>${esc(t('EUSL y torneos de EURO Cups'))}</small></span>${ICON.right}</a></div>`;
   el.innerHTML = html;
   fillSupporters(st.tok); fillDaily(st.tok);
 }
@@ -1477,7 +1481,7 @@ async function viewMatch(r, tok) {
       <div class="evh-main">
         <div class="evh-team">${crest('home', 56)}<b>${esc(HOME())}</b><span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'home'))}</span></div>
         <div class="evh-score"><div class="sc" aria-label="${esc(HOME())} ${m.score.home}, ${esc(AWAY())} ${m.score.away}"><span class="${lose('home')}">${m.score.home}</span><i>-</i><span class="${lose('away')}">${m.score.away}</span></div>
-          <span class="pill ${m.ot ? 'ot' : ''}">${esc(endLabel(m.endReason, m.ot))}</span>${isCustom(m.type) ? `<span class="pill cu-pill" title="${esc(t('No cuenta para la nota media en públicas'))}">${esc(t('Custom'))}</span>` : ''}
+          <span class="pill ${m.ot ? 'ot' : ''}">${esc(endLabel(m.endReason, m.ot))}</span>${isCustom(m.type) ? `<span class="pill cu-pill" title="${esc(t('No cuenta para la nota media en públicas'))}">${esc(t('Custom'))}</span><span id="m-ec"></span>` : ''}
           ${m.per ? `<div class="per-sc" aria-label="${esc(t('Marcador por periodos'))}">${m.per.map((x) => `<span title="${esc(perLabel(x))}">${x.score.home}-${x.score.away}</span>`).join('')}</div>` : ''}</div>
         <div class="evh-team">${crest('away', 56)}<b>${esc(AWAY())}</b><span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'away'))}</span></div>
       </div>
@@ -1511,6 +1515,7 @@ async function viewMatch(r, tok) {
   });
   MAIN.onclick = (e) => { const b = e.target.closest('[data-perf]'); if (b && S.curView) { const v = S.curView(); const p = v.players[Number(b.getAttribute('data-perf'))]; if (p) openPerf(v, p); } };
   $('#m-share').addEventListener('click', () => shareImage('match', m, `slapscore-${m.key.slice(0, 10)}-${m.id.slice(0, 8)}.png`));
+  if (isCustom(m.type)) ecTag(m.id, tok);
   $('#m-obs').addEventListener('click', () => matchObsSheet(m));
   const hb = $('#m-hide');
   if (hb) hb.addEventListener('click', async () => {
@@ -2531,6 +2536,64 @@ function awardsOf(pid) {
   return weeks || months.length ? { weeks, months } : null;
 }
 
+// =====================================================================
+// EURO CUPS (data/eurocups.json, crawler/eurocups.js): torneos de eurocups.live y sus partidos en SlapScore
+// =====================================================================
+// Torneo de cada partido (por el ID con el que está en SlapScore: el de su primer periodo si tiene varios)
+let ecIdx = null;
+function ecIndex(E) {
+  if (ecIdx && ecIdx.E === E) return ecIdx.m;
+  const m = new Map(), map = (E && E.map) || {};
+  for (const T of (E && E.t) || []) for (const [uid] of T.m || []) { const v = map[uid]; if (v) m.set(String(v[0]), T); }
+  ecIdx = { E, m }; return m;
+}
+function ecTag(id, tok) {
+  if (!(S.index && S.index.files && S.index.files.eurocups)) return;
+  loadEc().then((E) => {
+    const T = ecIndex(E).get(String(id)), el = $('#m-ec');
+    if (!T || !el || !live(tok)) return;
+    el.outerHTML = `<a class="pill ec-pill" href="#eurocups" data-ect="${esc(T.id)}" title="${esc(t('Partido de un torneo de EURO Cups'))}">EURO Cups · ${esc(T.n)}</a>`;
+  }).catch(() => {});
+}
+const EC = { open: '' };
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-ect]'); if (a) EC.open = a.getAttribute('data-ect'); });
+async function viewEuroCups(tok) {
+  MAIN.innerHTML = lgTabs('eurocups') + skeletonList(6);
+  let E = null; try { E = await loadEc(); } catch (e) { if (!live(tok)) return; if (e.status !== 404) return errorBox(e); }
+  if (!live(tok)) return;
+  const T = (E && E.t) || [], map = (E && E.map) || {}, now = Date.now();
+  const head = `${lgTabs('eurocups')}<div class="eu-h in"><div><h1 class="h1">EURO Cups</h1><p class="lead" style="margin:0">${esc(t('Torneos de un día de Slapshot: Rebound en 1v1, 2v2, 3v3 y 4v4. Los partidos salen de la lista oficial de cada torneo, con las notas de SlapScore.'))}${E && E.updated ? ` ${t('Datos de {a}', { a: '<a href="https://eurocups.live" target="_blank" rel="noopener">eurocups.live</a>' })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}` : ''}</p></div></div>`;
+  if (!T.length) { MAIN.innerHTML = `${head}<div class="card empty in"><strong>${esc(t('Los torneos de EURO Cups aparecerán aquí en unos minutos.'))}</strong></div>`; return; }
+  const when = (T) => (T.d ? cap(DF_FULL.format(new Date(T.d))) : '');
+  const ST = { upcoming: ['Próximo', 'soon'], active: ['En juego', 'live'], completed: ['Terminado', 'done'], cancelled: ['Cancelado', 'off'] };
+  // partidos de un torneo: uno por partido de SlapScore (los periodos de una misma partida van juntos)
+  const games = (T) => {
+    const seen = new Map();
+    for (const [uid] of T.m || []) { const v = map[uid]; if (v && !seen.has(v[0])) seen.set(v[0], v); }
+    return [...seen.values()].sort((a, b) => a[4] - b[4]);
+  };
+  const names = (l) => (l || []).map((n) => esc(n)).join(', ') || '—';
+  const row = (v) => { const w = v[2] > v[3] ? 0 : v[3] > v[2] ? 1 : -1; return `<a class="ev ec-ev" href="${matchHref(v[1], v[0])}"><div class="ev-time"><b>${esc(shortDate(v[4]))}</b><span>${v[5] ? `<span class="ot">${esc(t('Prór.'))}</span>` : DF_TIME.format(new Date(v[4]))}</span></div>
+    <div class="ev-teams"><div class="ev-team${w === 0 ? ' won' : ''}">${crest(0, 16)}<span class="t">${names(v[6])}</span></div><div class="ev-team${w === 1 ? ' won' : ''}">${crest(1, 16)}<span class="t">${names(v[7])}</span></div></div>
+    <div class="ev-score"><span class="${w === 0 ? 'won' : ''}">${int(v[2])}</span><span class="${w === 1 ? 'won' : ''}">${int(v[3])}</span></div><div class="ev-mvp">${ICON.right}</div></a>`; };
+  const card = (T, open) => {
+    const G = games(T), missing = (T.m || []).filter(([uid]) => !map[uid]).length, st = ST[T.st] || ['', ''];
+    const soon = T.st === 'upcoming' || (!T.m.length && T.d > now);
+    const body = G.length ? G.map(row).join('')
+      : `<div class="empty">${esc(soon ? t('Los partidos aparecerán aquí en cuanto se jueguen.') : t('Aún no hay partidos de este torneo en SlapScore.'))}</div>`;
+    const note = missing && G.length ? `<p class="muted hnote">${esc(t('Partidos sin cargar todavía: {n}. Se cargan en las próximas pasadas (los de hace más de dos meses ya no se pueden cargar).', { n: missing }))}</p>` : '';
+    return `<details class="card in ec-t"${open ? ' open' : ''} id="ec-${esc(T.id)}"><summary><span class="ec-ti"><b>${esc(T.n)}</b><small>${esc([when(T), T.f].filter(Boolean).join(' · '))}</small></span>
+      <span class="ec-meta">${st[0] ? `<span class="pill ec-st ${st[1]}">${esc(t(st[0]))}</span>` : ''}${G.length ? `<span class="muted">${esc(pl(G.length, 'partido', 'partidos'))}</span>` : ''}${ICON.down}</span></summary>
+      <div class="ec-b">${body}${note}<div class="ec-links"><a class="tbtn" href="${esc(/^https:\/\/eurocups\.live\//.test(T.u || '') ? T.u : 'https://eurocups.live')}" target="_blank" rel="noopener">${esc(t('Ver en eurocups.live'))} ${ICON.ext}</a></div></div></details>`;
+  };
+  const next = T.filter((x) => x.st === 'upcoming' || x.st === 'active').sort((a, b) => (a.d || 0) - (b.d || 0));
+  const done = T.filter((x) => !next.includes(x)).sort((a, b) => (b.d || 0) - (a.d || 0));
+  const first = EC.open || ((next.find((x) => x.st === 'active') || done.find((x) => games(x).length) || {}).id);
+  MAIN.innerHTML = `${head}${next.length ? `<h2 class="sec-h in">${esc(t('Próximos y en juego'))}</h2>${next.map((x) => card(x, x.id === first)).join('')}` : ''}
+    ${done.length ? `<h2 class="sec-h in">${esc(t('Terminados'))}</h2>${done.map((x) => card(x, x.id === first)).join('')}` : ''}`;
+  if (EC.open) { const el = document.getElementById('ec-' + EC.open); if (el) el.scrollIntoView({ block: 'start' }); EC.open = ''; }
+}
+
 // Equipos de la EUSL ordenados por la nota media de sus jugadores en partidas públicas. La plantilla es la de eusl.gg
 // (E.roster: jugador -> [equipo, liga]); cuentan los jugadores con 5 partidos o más y hacen falta dos para entrar.
 const TEAM_MIN_GP = 5;
@@ -2562,8 +2625,10 @@ function euTeams(E, rows, team) {
 // EUSL
 // =====================================================================
 const EU = { tab: 'tabla' };
+// Pestañas de Ligas: la EUSL (eusl.gg) y los torneos de EURO Cups (eurocups.live)
+const lgTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Ligas'))}"><a href="#eusl" aria-current="${on === 'eusl' ? 'page' : 'false'}">EUSL</a><a href="#eurocups" aria-current="${on === 'eurocups' ? 'page' : 'false'}">EURO Cups</a></div>`;
 async function viewEusl(tok) {
-  MAIN.innerHTML = skeletonList(8);
+  MAIN.innerHTML = lgTabs('eusl') + skeletonList(8);
   let E; try { E = await loadEusl(); } catch (e) { if (!live(tok)) return; if (e.status === 404) return notFound(t('Los datos de la EUSL aparecerán en unos minutos.')); return errorBox(e); }
   if (!live(tok)) return;
   // escudo del equipo (de eusl.gg); si no carga, sus iniciales
@@ -2575,7 +2640,7 @@ async function viewEusl(tok) {
   };
   const lg = (id) => E.leagues[id] || '';
   const tabs = [['tabla', 'Clasificación'], ['res', 'Resultados'], ['prox', 'Próximos'], ['gol', 'Jugadores'], ['eq', 'Notas de equipos']];
-  MAIN.innerHTML = `<div class="eu-h in"><div><h1 class="h1">EUSL · ${esc(E.season.name.replace(/^Season/i, t('Temporada')))}</h1><p class="lead" style="margin:0">${esc(t('European Slapshot League: clasificación, resultados y máximos anotadores.'))} ${t('Datos de {a}', { a: `<a href="${esc(E.source)}" target="_blank" rel="noopener">eusl.gg</a>` })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}</p></div></div>
+  MAIN.innerHTML = `${lgTabs('eusl')}<div class="eu-h in"><div><h1 class="h1">EUSL · ${esc(E.season.name.replace(/^Season/i, t('Temporada')))}</h1><p class="lead" style="margin:0">${esc(t('European Slapshot League: clasificación, resultados y máximos anotadores.'))} ${t('Datos de {a}', { a: `<a href="${esc(E.source)}" target="_blank" rel="noopener">eusl.gg</a>` })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}</p></div></div>
     <div class="card in"><div class="tabs" role="tablist" id="eutabs">${tabs.map(([k, l]) => `<button type="button" role="tab" data-eu="${k}" aria-selected="${EU.tab === k}">${esc(t(l))}</button>`).join('')}<span class="ind"></span></div><div id="eupanel"></div></div>`;
   const draw = () => {
     const el = $('#eupanel'); if (!el) return;

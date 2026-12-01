@@ -81,6 +81,15 @@ jobs:
           if [ "$code" = 200 ] && jq -e 'type == "array"' "$RUNNER_TEMP/kofi.json" >/dev/null; then cp "$RUNNER_TEMP/kofi.json" data/_int/kofi.json; echo "Supporters de Ko-fi: $(jq length data/_int/kofi.json)"
           elif [ "$code" = 404 ]; then echo '[]' > data/_int/kofi.json; echo "Aún no hay supporters de Ko-fi"
           else echo "::warning::No se pudo leer la lista de supporters de Ko-fi (respuesta $code)"; fi
+      - name: EURO Cups (torneos)
+        if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          # clave de la API de eurocups.live: solo como secreto del repositorio (el repositorio es público)
+          EUROCUPS_API_KEY: ${{ secrets.EUROCUPS_API_KEY }}
+          DATA_DIR: data
+        # torneos e IDs de sus partidos (como mucho una vez por hora): crawler/eurocups.js
+        run: node crawler/eurocups.js api
       - name: Rastrear slapshot.gg
         if: steps.gate.outputs.go == 'true'
         env:
@@ -98,6 +107,13 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         continue-on-error: true
         run: node crawler/eusl.js
+      - name: EURO Cups (partidos)
+        if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          DATA_DIR: data
+        # en qué partido de SlapScore está cada ID de torneo y cuáles faltan (los pide la pasada siguiente)
+        run: node crawler/eurocups.js map
       - name: Minijuegos
         if: steps.gate.outputs.go == 'true'
         continue-on-error: true

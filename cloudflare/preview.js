@@ -35,6 +35,7 @@ const PAGE_META = {
   premios: ['Awards', 'Slapshot: Rebound team of the week and player of the month, by average rating.'],
   juegos: ['Minigames', 'Daily Slapshot: Rebound minigames with real data: guess the rating, higher or lower, and the team of the week pick.'],
   resumen: ['Daily recap', "Yesterday's Slapshot: Rebound player of the day, match of the day and post magnets, from every public match."],
+  eurocups: ['EURO Cups', 'EURO Cups Slapshot: Rebound tournaments and every match with SlapScore ratings.'],
   eusl: ['EUSL', 'European Slapshot League standings, results and top scorers.'],
   notas: ['How we rate', 'How SlapScore rates every Slapshot: Rebound player from 3 to 10 in every match.'],
   novedades: ["What's new", 'Everything you can do on SlapScore, and the latest additions.'],

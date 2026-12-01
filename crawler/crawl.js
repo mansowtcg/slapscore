@@ -303,6 +303,33 @@ if (legacy) {
 
 let newMatches = 0, checked = 0, rankedChecked = 0, discovered = 0, prioChecked = 0, prioMatches = 0;
 const featuredNew = [];   // partidos nuevos de destacados en esta pasada
+// ---------- EURO Cups: sus partidos, por su ID ----------
+// crawler/eurocups.js deja en data/eurocups.json los partidos de torneo que aún no están en SlapScore (pend). Se piden
+// uno a uno a slapshot.gg (/api/game/matches/<id>), como mucho EC_PER_PASS por pasada y en el primer tercio del tiempo;
+// el que no aparece se reintenta en dos pasadas más (S.ec: intentos por ID). Los de días ya archivados no se piden.
+const MATCH_API = process.env.MATCH_API_BASE || API.replace(/players\/?$/, 'matches/');
+const EC_MAX = Number(process.env.EC_PER_PASS ?? 12);
+let ecFetched = 0;
+{
+  const ec = await readJSON(path.join(DATA, 'eurocups.json'), null);
+  S.ec = S.ec && typeof S.ec === 'object' ? S.ec : {};
+  const pend = ((ec && Array.isArray(ec.pend) && ec.pend) || []).filter((x) => Array.isArray(x) && C.okMatchId(x[0]) && Number(x[1]) > 0);
+  const pendSet = new Set(pend.map((x) => String(x[0])));
+  for (const k of Object.keys(S.ec)) if (!pendSet.has(k)) delete S.ec[k];
+  for (const [uid, ms] of pend) {
+    if (ecFetched >= EC_MAX || Date.now() - started > BUDGET_MS / 3 || reqs >= MAX_REQ || blocked) break;
+    if ((S.ec[uid] || 0) >= 3 || NOW - ms < 10 * 60_000 || isArchived(keyOf(ms).slice(0, 10))) continue;
+    S.ec[uid] = (S.ec[uid] || 0) + 1;
+    const r = await get(MATCH_API + encodeURIComponent(uid));
+    if (r.err) {
+      console.log(`  eurocups ${uid}: ${r.err} ${r.status || ''}`);
+      if (r.status === 403 || r.status === 503 || r.err === 'notjson') { blocked = `slapshot.gg respondió ${r.status || r.err}`; break; }
+      continue;
+    }
+    if (await addRaw(r.data, false)) { ecFetched++; newMatches++; delete S.ec[uid]; }
+  }
+  if (pend.length) console.log(`EURO Cups: ${ecFetched} partidos de torneo bajados (${pend.length} pendientes)`);
+}
 while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
   // 1) destacados que toca revisar (seguidos siempre; el resto, sin pasar del 60 %)
   // 2) rangos e historiales del resto, a partes

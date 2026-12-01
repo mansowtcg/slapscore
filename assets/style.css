@@ -1785,3 +1785,24 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .gm-home .lrow{grid-template-columns:20px minmax(0,1fr) auto}
 .gm-home .lrow .i svg{width:16px;height:16px;color:var(--primary);display:block}
 .gm-home .lrow>svg{width:16px;height:16px;color:var(--faint)}
+/* EURO Cups (Ligas → EURO Cups) */
+.sec-h{font-size:15px;font-weight:800;margin:18px 0 10px}
+.ec-t{margin-bottom:10px;overflow:hidden}
+.ec-t>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;cursor:pointer;list-style:none}
+.ec-t>summary::-webkit-details-marker{display:none}
+.ec-t>summary:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:var(--radius)}
+.ec-ti{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ec-ti b{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ec-ti small{color:var(--muted);font-size:12.5px;font-weight:600}
+.ec-meta{display:flex;align-items:center;gap:10px;flex:none;font-size:12.5px;font-weight:600}
+.ec-meta svg{width:16px;height:16px;color:var(--faint);transition:transform .2s}
+.ec-t[open]>summary .ec-meta svg{transform:rotate(180deg)}
+.ec-st.live{background:color-mix(in srgb,var(--win) 15%,transparent);color:var(--win)}
+.ec-st.soon{background:var(--primary-soft);color:var(--primary)}
+.ec-st.off{color:var(--faint)}
+.ec-b .empty{padding:16px;border-top:1px solid var(--line)}
+.ec-ev .ev-team .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.ec-ev .ev-mvp svg{width:16px;height:16px;color:var(--faint)}
+.ec-links{display:flex;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid var(--line)}
+.ec-pill{background:var(--primary-soft);color:var(--primary);text-decoration:none!important}
+@media (max-width:560px){.ec-meta .muted{display:none}}
