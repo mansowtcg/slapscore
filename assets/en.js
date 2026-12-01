@@ -622,4 +622,8 @@ export default {
   "Ver en eurocups.live": "View on eurocups.live",
   "Próximos y en juego": "Upcoming and live",
   "Terminados": "Finished",
+  // EUSL: temporada en curso en euslservices.com
+  "La Temporada {n} ya se está jugando": "Season {n} is already under way",
+  "Su clasificación y sus resultados están en la web nueva de la EUSL. Aquí sigue la Temporada {m} hasta que podamos conectarla.": "Its standings and results are on the new EUSL website. Season {m} stays here until we can connect it.",
+  "Ver la Temporada {n}": "See Season {n}",
 };

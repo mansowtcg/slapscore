@@ -2640,7 +2640,11 @@ async function viewEusl(tok) {
   };
   const lg = (id) => E.leagues[id] || '';
   const tabs = [['tabla', 'Clasificación'], ['res', 'Resultados'], ['prox', 'Próximos'], ['gol', 'Jugadores'], ['eq', 'Notas de equipos']];
-  MAIN.innerHTML = `${lgTabs('eusl')}<div class="eu-h in"><div><h1 class="h1">EUSL · ${esc(E.season.name.replace(/^Season/i, t('Temporada')))}</h1><p class="lead" style="margin:0">${esc(t('European Slapshot League: clasificación, resultados y máximos anotadores.'))} ${t('Datos de {a}', { a: `<a href="${esc(E.source)}" target="_blank" rel="noopener">eusl.gg</a>` })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}</p></div></div>
+  // temporada en curso en la web nueva de la EUSL (euslservices.com, sin API todavía): aviso con enlace (ajuste euslLive)
+  const LV = S.settings.euslLive, shown = Number((/(\d+)/.exec(E.season.name) || [])[1]) || 0;
+  const liveNote = LV && Number(LV.season) > shown && /^https:\/\/(www\.)?euslservices\.com\//.test(String(LV.url || ''))
+    ? `<div class="news-banner eu-live in" role="note"><span class="nb-ic">${ICON.league}</span><p><b>${esc(t('La Temporada {n} ya se está jugando', { n: Number(LV.season) }))}</b> ${esc(t('Su clasificación y sus resultados están en la web nueva de la EUSL. Aquí sigue la Temporada {m} hasta que podamos conectarla.', { m: shown }))}</p><a class="btn sm" href="${esc(LV.url)}" target="_blank" rel="noopener">${esc(t('Ver la Temporada {n}', { n: Number(LV.season) }))} ${ICON.ext}</a></div>` : '';
+  MAIN.innerHTML = `${lgTabs('eusl')}<div class="eu-h in"><div><h1 class="h1">EUSL · ${esc(E.season.name.replace(/^Season/i, t('Temporada')))}</h1><p class="lead" style="margin:0">${esc(t('European Slapshot League: clasificación, resultados y máximos anotadores.'))} ${t('Datos de {a}', { a: `<a href="${esc(E.source)}" target="_blank" rel="noopener">eusl.gg</a>` })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}</p></div></div>${liveNote}
     <div class="card in"><div class="tabs" role="tablist" id="eutabs">${tabs.map(([k, l]) => `<button type="button" role="tab" data-eu="${k}" aria-selected="${EU.tab === k}">${esc(t(l))}</button>`).join('')}<span class="ind"></span></div><div id="eupanel"></div></div>`;
   const draw = () => {
     const el = $('#eupanel'); if (!el) return;

@@ -1806,3 +1806,4 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .ec-links{display:flex;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid var(--line)}
 .ec-pill{background:var(--primary-soft);color:var(--primary);text-decoration:none!important}
 @media (max-width:560px){.ec-meta .muted{display:none}}
+.eu-live{margin:14px 0 16px}.eu-live .btn svg{width:13px;height:13px}.eu-live .nb-ic svg{width:18px;height:18px}

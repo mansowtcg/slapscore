@@ -33,6 +33,10 @@
     "video": "assets/promo/giveaway.mp4",
     "poster": "assets/promo/giveaway.jpg"
   },
+  "euslLive": {
+    "season": 17,
+    "url": "https://euslservices.com/league/eusl/17"
+  },
   "supporters": [
     "1318285",
     "254207",
