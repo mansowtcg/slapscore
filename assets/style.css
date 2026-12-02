@@ -174,6 +174,7 @@ main{padding-block:20px 40px;min-height:60vh}
 .rt.lg{min-width:56px;height:38px;font-size:23px;border-radius:9px}
 .rt.xl{min-width:72px;height:50px;font-size:32px;border-radius:12px}
 .av{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:hsl(var(--h,220) var(--av-s) var(--av-l));color:#fff;font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:-.02em;position:relative}
+.av>i{font-style:normal;line-height:1;text-box:trim-both cap alphabetic}
 .av.sm{width:24px;height:24px;font-size:10.5px}
 .av.md{width:44px;height:44px;font-size:17px}
 .av.lg{width:76px;height:76px;font-size:30px}
@@ -1807,3 +1808,9 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .ec-pill{background:var(--primary-soft);color:var(--primary);text-decoration:none!important}
 @media (max-width:560px){.ec-meta .muted{display:none}}
 .eu-live{margin:14px 0 16px}.eu-live .btn svg{width:13px;height:13px}.eu-live .nb-ic svg{width:18px;height:18px}
+/* Minijuegos centrados en la pantalla (la porra, con dos columnas, algo más ancha) */
+.gm-top,.gm-pick,.gm-stage,#gm>.card.empty{margin-left:auto;margin-right:auto}
+#gm>.card.empty{max-width:760px}
+.gm-porra{max-width:760px;margin:0 auto;grid-template-rows:auto 1fr}
+.gm-rink{width:min(100% - 32px,440px);margin:0 auto 12px}
+.gm-porra .gm-stage{margin:0}

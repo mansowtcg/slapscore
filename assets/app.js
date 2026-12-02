@@ -203,7 +203,9 @@ const badge = (r, size) => `<span class="rt ${rcls(r)}${size ? ' ' + size : ''}"
 function hash32(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 const hue = (s) => hash32(s) % 360;
 function initials(n) { const s = String(n || '?').replace(/[^\p{L}\p{N}]/gu, ''); return esc((s[0] || '?') + (s[1] || '')); }
-const avatar = (name, id, size) => `<span class="av${size ? ' ' + size : ''}" style="--h:${hue(id || name)}" aria-hidden="true">${initials(name)}</span>`;
+// Las iniciales van en su propia caja, recortada a la altura de las mayúsculas (text-box), para que queden centradas en
+// el círculo con cualquier tipo de letra y sistema
+const avatar = (name, id, size) => `<span class="av${size ? ' ' + size : ''}" style="--h:${hue(id || name)}" aria-hidden="true"><i>${initials(name)}</i></span>`;
 const HOME = () => t('Local'), AWAY = () => t('Visitante');
 const teamName = (tm) => (tm === 'home' || tm === 0 ? HOME() : AWAY());
 function crest(team, size = 20) {
