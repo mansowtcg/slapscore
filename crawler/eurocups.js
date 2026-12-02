@@ -9,7 +9,10 @@
 //                                   en qué partido de SlapScore está (las partidas con periodos se guardan con el ID de su
 //                                   primer periodo) y lo que no se ha encontrado aún, para que la siguiente pasada lo pida.
 // Escribe data/eurocups.json:
-//   { updated, source, t: [{ id, slug, n, st, d, f, u, c, m: [[uid, ms]] }], map: { uid: [id, key, gl, gv, t, ot, [local], [visitante]] }, pend: [[uid, ms]] }
+//   { updated, source, t: [{ id, slug, n, st, d, f, u, c, m: [[uid, ms]], x }], map: { uid: [id] }, pend: [[uid, ms]] }
+// x = lo calculado con los partidos del torneo que hay en SlapScore (ver build):
+//   { mode: 'team'|'solo', size, sd: [[nombre, [ids], [nombres], pj, v, d, gf, gc]],
+//     gm: [[id, key, t, ot, gl, gv, nombreL, nombreV, iL, iV]], pl: [[id, nombre, rango, pj, v, nota, g, a, par, mvp, iEquipo]] }
 // Variables: DATA_DIR, EUROCUPS_API_KEY, EUROCUPS_BASE, FORCE_EC=1 (aunque se haya bajado hace poco).
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -82,18 +85,86 @@ async function fromApi(prev) {
   return list;
 }
 
-// ---------- 2) dónde está cada partido en SlapScore ----------
+// ---------- 2) dónde está cada partido en SlapScore, y la clasificación del torneo ----------
 export function locate(dayEntries, wanted) {
   const found = {};
   for (const e of dayEntries) {
-    if (!e || !e.i) continue;
+    if (!e || !e.i || !Array.isArray(e.p)) continue;
     const ids = [String(e.i), ...((e.pd || []).map((x) => String(x.i)))];
-    const hit = ids.filter((x) => wanted.has(x)); if (!hit.length) continue;
-    const side = (tm) => (e.p || []).filter((p) => p[2] === tm).sort((a, b) => (b[3] || 0) - (a[3] || 0)).slice(0, 4).map((p) => txt(p[1], 40));
-    const v = [String(e.i), e.k, (e.s || [])[0] ?? 0, (e.s || [])[1] ?? 0, e.t || 0, e.o ? 1 : 0, side(0), side(1)];
-    for (const x of hit) found[x] = v;
+    for (const x of ids) if (wanted.has(x)) found[x] = e;
   }
   return found;
+}
+const r2 = (x) => Math.round(x * 100) / 100;
+const median = (l) => { const a = [...l].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+// Con los partidos de un torneo (uno por partida: los periodos ya van juntos): equipos o jugadores, clasificación,
+// partidos y mejores jugadores. Los equipos no vienen en la API: salen de quién juega junto. Si las parejas cambian de un
+// partido a otro (formatos como «Last Standing» o los 1v1), la clasificación es por jugador.
+export function build(entries) {
+  const E = entries.filter((e) => e && Array.isArray(e.p) && e.p.length && Array.isArray(e.s)).sort((a, b) => (a.t || 0) - (b.t || 0));
+  if (!E.length) return null;
+  const sideOf = (e, tm) => e.p.filter((p) => p[2] === tm);
+  const size = median(E.flatMap((e) => [sideOf(e, 0).length, sideOf(e, 1).length]).filter(Boolean)) || 1;
+  // equipos: lados que comparten al menos la mitad de sus jugadores
+  let mode = size > 1 ? 'team' : 'solo';
+  const teams = [];
+  const sides = E.map((e) => [0, 1].map((tm) => sideOf(e, tm).map((p) => String(p[0]))));
+  if (mode === 'team') {
+    const need = Math.ceil(size / 2);
+    const teamOf = sides.map((pair) => pair.map((ids) => {
+      let best = -1, bo = 0;
+      teams.forEach((T, i) => { const o = ids.filter((x) => T.has(x)).length; if (o > bo) { bo = o; best = i; } });
+      if (best >= 0 && bo >= need) { ids.forEach((x) => teams[best].add(x)); return best; }
+      teams.push(new Set(ids)); return teams.length - 1;
+    }));
+    // si las plantillas no se mantienen (un equipo enorme o un equipo contra sí mismo), es por jugador
+    if (teams.some((T) => T.size > size + 2) || teamOf.some(([a, b]) => a === b)) mode = 'solo';
+    else E.forEach((e, k) => { e._tm = teamOf[k]; });
+  }
+  // jugadores
+  const P = new Map();
+  E.forEach((e, k) => e.p.forEach((p, i) => {
+    const id = String(p[0]); if (!/^\d{1,12}$/.test(id)) return;
+    const x = P.get(id) || { id, n: p[1], rk: '', gp: 0, w: 0, rs: 0, g: 0, a: 0, sv: 0, mvp: 0, tm: -1, last: 0 };
+    x.n = p[1]; if (p[6]) x.rk = p[6]; x.gp++; if (e.w === p[2]) x.w++;
+    x.rs += Number(p[3]) || 0; x.g += p[4] || 0; x.a += p[5] || 0; x.sv += p[9] || 0; if (e.v === i) x.mvp++;
+    if (mode === 'team') x.tm = e._tm[p[2]];
+    P.set(id, x);
+  }));
+  // clasificación: equipos o jugadores
+  const rows = mode === 'team'
+    ? teams.map((T, i) => ({ key: i, ids: [...T] }))
+    : [...P.values()].map((x) => ({ key: x.id, ids: [x.id] }));
+  const R = new Map(rows.map((r) => [r.key, { ...r, gp: 0, w: 0, l: 0, gf: 0, ga: 0 }]));
+  E.forEach((e, k) => [0, 1].forEach((tm) => {
+    const keys = mode === 'team' ? [e._tm[tm]] : sides[k][tm];
+    for (const key of keys) {
+      const r = R.get(key); if (!r) continue;
+      r.gp++; if (e.w === tm) r.w++; else if (e.w === 1 - tm) r.l++;
+      r.gf += e.s[tm] || 0; r.ga += e.s[1 - tm] || 0;
+    }
+  }));
+  const nameOf = (ids) => {
+    const l = ids.map((id) => P.get(id)).filter(Boolean).sort((a, b) => b.gp - a.gp || b.rs - a.rs);
+    return l.slice(0, size).map((x) => x.n);
+  };
+  const sd = [...R.values()].filter((r) => r.gp).sort((a, b) => b.w - a.w || (b.w / b.gp) - (a.w / a.gp) || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf);
+  const pos = new Map(sd.map((r, i) => [r.key, i]));
+  const label = (r) => { const n = nameOf(r.ids); return mode === 'team' ? n.join(' · ') : n[0] || '?'; };
+  const out = {
+    mode, size,
+    sd: sd.map((r) => [txt(label(r), 90), r.ids.slice(0, 8), nameOf(r.ids).map((x) => txt(x, 40)), r.gp, r.w, r.l, r.gf, r.ga]),
+    gm: E.map((e, k) => {
+      const lab = (tm) => (mode === 'team' ? txt(label(R.get(e._tm[tm])), 90) : sideOf(e, tm).map((p) => txt(p[1], 40)).join(', '));
+      const idx = (tm) => (mode === 'team' ? pos.get(e._tm[tm]) ?? -1 : -1);
+      return [String(e.i), e.k, e.t || 0, e.o ? 1 : 0, e.s[0] ?? 0, e.s[1] ?? 0, lab(0), lab(1), idx(0), idx(1)];
+    }),
+  };
+  const minGp = Math.max(1, Math.ceil(Math.max(...[...P.values()].map((x) => x.gp)) / 2));
+  out.pl = [...P.values()].filter((x) => x.gp >= minGp).sort((a, b) => b.rs / b.gp - a.rs / a.gp).slice(0, 15)
+    .map((x) => [x.id, txt(x.n, 40), x.rk, x.gp, x.w, r2(x.rs / x.gp), x.g, x.a, x.sv, x.mvp, mode === 'team' ? pos.get(x.tm) ?? -1 : -1]);
+  out.minGp = minGp;
+  return out;
 }
 async function mapAll(doc) {
   const T = doc.t || [], map = {}, wanted = new Set(), days = new Set();
@@ -107,6 +178,13 @@ async function mapAll(doc) {
     let list = null; try { list = await loadDay(DATA, day); } catch {}
     if (list && list.length) Object.assign(map, locate(list, wanted));
   }
+  // por torneo: sus partidas (una por partida de SlapScore) y lo calculado con ellas
+  for (const t of T) {
+    const seen = new Map();
+    for (const [uid] of t.m || []) { const e = map[uid]; if (e && !seen.has(e.i)) seen.set(e.i, e); }
+    t.x = seen.size ? build([...seen.values()].map((e) => ({ ...e }))) : null;
+  }
+  for (const k of Object.keys(map)) map[k] = [String(map[k].i)];
   // lo que falta: la siguiente pasada lo pide a slapshot.gg (si es de los días que aún se guardan)
   const pend = [];
   for (const t of T) for (const [uid, ms] of t.m || []) if (!map[uid] && (ms || t.d)) pend.push([uid, ms || t.d]);
