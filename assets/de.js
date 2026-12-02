@@ -1025,4 +1025,11 @@ export default {
   "Con al menos {n} partidos en el torneo, por nota media.": "Mit mindestens {n} Spielen im Turnier, nach Durchschnittsnote.",
   "Más victorias": "Meiste Siege",
   "Va primero": "Liegt vorne",
+  // novedades de diciembre de 2026: vídeo al entrar, minijuegos y EURO Cups
+  "Novedades en SlapScore": "Neu bei SlapScore",
+  "Minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.": "Tägliche Minispiele mit echten Statistiken und die EURO-Cups-Turniere mit allen Spielen und SlapScore-Noten.",
+  "Jugar a los minijuegos": "Minispiele spielen",
+  "Ver EURO Cups": "EURO Cups ansehen",
+  "Nuevo: minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.": "Neu: tägliche Minispiele mit echten Statistiken und die EURO-Cups-Turniere mit allen Spielen und SlapScore-Noten.",
+  "Los torneos de un día de eurocups.live con todos sus partidos y las notas de SlapScore: clasificación, mejor jugador, máximo goleador y el próximo torneo con el enlace para apuntarse.": "Die Eintagesturniere von eurocups.live mit allen Spielen und SlapScore-Noten: Tabelle, bester Spieler, Torschützenkönig und das nächste Turnier mit Anmeldelink.",
 };

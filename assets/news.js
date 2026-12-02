@@ -4,9 +4,9 @@
 // a quien aún no lo haya visto le sale un punto en «Novedades» y un aviso en la portada.
 // Los textos van en español y se traducen con t() (en.js, fr.js, de.js, pt.js).
 
-export const NEWS_DATE = '2026-11-10T17';   // se compara como texto: vale cualquier valor mayor que el anterior
+export const NEWS_DATE = '2026-12-02T13';   // se compara como texto: vale cualquier valor mayor que el anterior
 // resumen de la última tanda, para el aviso de la portada
-export const NEWS_HEADLINE = 'Nuevo: servidor de Discord de SlapScore. Y además, tu perfil con resumen de sesión y de la semana, logros y «En racha».';
+export const NEWS_HEADLINE = 'Nuevo: minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.';
 
 export const GROUPS = [
   ['partidos', 'Partidos'],
@@ -38,6 +38,7 @@ export const FEATURES = [
   { g: 'jugadores', icon: 'search', href: '#jugadores', title: 'Tabla y buscador', text: 'Encuentra a cualquiera por su nombre, su ID o el enlace de su perfil, y ordena la tabla de jugadores por la columna que quieras.' },
   { g: 'clasif', icon: 'trophy', href: '#premios', nuevo: '2026-11-06', title: 'Premios', text: 'Equipo de la semana y jugador del mes por nota media, con su historial, una insignia en el perfil y una imagen para compartir.' },
   { g: 'clasif', icon: 'trophy', href: '#rankings', title: 'Rankings y récords', text: 'Los mejores de la comunidad en cada estadística, las mejores marcas en un partido y las rachas más largas.' },
+  { g: 'clasif', icon: 'league', href: '#eurocups', nuevo: '2026-12-02', title: 'EURO Cups', text: 'Los torneos de un día de eurocups.live con todos sus partidos y las notas de SlapScore: clasificación, mejor jugador, máximo goleador y el próximo torneo con el enlace para apuntarse.' },
   { g: 'clasif', icon: 'league', href: '#eusl', title: 'EUSL', text: 'Clasificación, resultados, próximos partidos y máximos goleadores de la European Slapshot League.' },
   { g: 'ti', icon: 'star', title: 'Favoritos', text: 'Marca jugadores con la estrella de su perfil para tener sus partidos a mano en la portada.' },
   { g: 'ti', icon: 'bell', nuevo: '2026-11-06', title: 'Avisos en el móvil', text: 'Con la campana te avisamos cuando un favorito termina un partido o sube de rango. En iPhone funciona con la app instalada.' },

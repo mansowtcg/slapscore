@@ -1,0 +1,182 @@
+<!doctype html>
+<!-- Plantilla del vídeo de novedades de diciembre de 2026 (1280×720, 17,8 s): minijuegos diarios y EURO Cups. Es el de
+     assets/promo/news-2026-12.mp4 (web y #announcements). No es una página de la web.
+     Para rehacerlo: servir la web en local con datos, poner al lado las capturas (g-rate.jpg, g-hol.jpg y g-pick.jpg: la
+     página de Minijuegos en un móvil de 390×844 con cada juego; ec-list.jpg y ec-detail.jpg: EURO Cups y un torneo en
+     1280×800), abrir esta página con un navegador sin ventana, pedir cada fotograma con renderAt(ms) a 30 por segundo y
+     juntarlos con ffmpeg (como hace crawler/video.js). Los textos están escritos aquí. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SlapScore · what's new</title>
+<link rel="stylesheet" href="/assets/overlay.css">
+<style>
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#0F1320}
+  body{font-family:"Sofia Sans",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+  #bg{position:absolute;inset:0;background:linear-gradient(160deg,#1B2A7A 0%,#131A3A 38%,#0F1320 70%,#0B0E18 100%)}
+  .glow{position:absolute;border-radius:50%;filter:blur(80px)}
+  #g1{width:620px;height:620px;left:-200px;top:-240px;background:rgba(79,104,255,.45)}
+  #g2{width:560px;height:560px;right:-220px;top:330px;background:rgba(10,147,168,.28)}
+  .abs{position:absolute;will-change:transform,opacity;z-index:2}
+  .cond{font-family:"Sofia Sans Condensed","Sofia Sans",sans-serif;font-weight:800;text-transform:uppercase;line-height:1}
+  #brand{left:56px;top:40px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:30px}
+  #brand i{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#374DF5}
+  #brand i::before{content:"";width:24px;height:13px;border-radius:50%;background:#fff}
+  #tag{right:56px;top:44px;padding:8px 18px;border-radius:999px;background:#F5B700;color:#1A1300;font-weight:800;font-size:20px;letter-spacing:.08em;text-transform:uppercase}
+  #site{right:56px;bottom:36px;font-weight:800;font-size:24px;color:#C9D0E6}
+  /* A: título */
+  #a-lbl{left:0;top:178px;width:1280px;text-align:center;font-weight:800;font-size:26px;letter-spacing:.2em;text-transform:uppercase;color:#F5B700}
+  #a-ttl{left:0;top:226px;width:1280px;text-align:center;font-size:206px;letter-spacing:-.01em;white-space:nowrap}
+  #a-ttl span{display:inline-block;will-change:transform,opacity}
+  #a-chips{left:0;top:476px;width:1280px;display:flex;justify-content:center;gap:22px}
+  .chip{display:flex;align-items:center;gap:14px;padding:14px 30px 14px 16px;border-radius:999px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.16);font-size:36px;font-weight:800;will-change:transform,opacity}
+  .chip span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%}
+  .chip svg{width:30px;height:30px}
+  /* B y C: texto a la izquierda, capturas a la derecha */
+  .lbl{left:72px;top:122px;font-weight:800;font-size:22px;letter-spacing:.14em;text-transform:uppercase;color:#F5B700}
+  .hd{left:72px;top:154px;font-size:84px;white-space:nowrap}
+  .row{left:58px;width:640px;display:flex;align-items:center;gap:22px;padding:12px 14px;border-radius:24px;box-sizing:border-box}
+  .row .ic{flex:none;display:grid;place-items:center;width:76px;height:76px;border-radius:22px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.12)}
+  .row .ic svg{width:40px;height:40px}
+  .row p{margin:0;display:flex;flex-direction:column;gap:5px}
+  .row b{font-size:36px;font-weight:800;line-height:1.08;white-space:nowrap}
+  .row small{font-size:23.5px;font-weight:600;color:#A9B1C9;line-height:1.25}
+  .hl{position:absolute;left:58px;width:640px;height:100px;border-radius:24px;background:rgba(79,104,255,.2);border:2px solid rgba(142,160,255,.45);z-index:1;will-change:transform,opacity}
+  /* móvil */
+  #phone{left:884px;top:104px;width:280px;height:590px;border-radius:46px;background:#05070D;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.14);transform-origin:50% 60%}
+  #screen{position:absolute;left:10px;top:10px;width:260px;height:570px;border-radius:36px;overflow:hidden;background:#111}
+  #screen img{position:absolute;left:0;top:0;width:260px;height:auto;will-change:transform,opacity}
+  #notch{position:absolute;left:50%;top:18px;width:84px;height:24px;margin-left:-42px;border-radius:14px;background:#05070D;z-index:3}
+  #pill{z-index:5;left:770px;top:600px;padding:11px 20px 11px 14px;border-radius:999px;background:#F5B700;color:#1A1300;font-weight:800;font-size:24px;display:flex;align-items:center;gap:9px;box-shadow:0 12px 30px rgba(245,183,0,.35)}
+  #pill svg{width:26px;height:26px}
+  /* navegador */
+  .win{width:560px;border-radius:16px;overflow:hidden;background:#0D1018;box-shadow:0 30px 70px rgba(0,0,0,.55),0 0 0 2px rgba(255,255,255,.12);transform-origin:50% 60%}
+  .win .bar{height:30px;display:flex;align-items:center;gap:7px;padding:0 12px;background:#1A1F2E}
+  .win .bar i{width:10px;height:10px;border-radius:50%;background:#3A4257}
+  .win .bar span{margin-left:10px;flex:1;height:18px;border-radius:9px;background:#0D1018;color:#A9B1C9;font-size:12.5px;font-weight:700;line-height:18px;padding-left:10px}
+  .win img{display:block;width:560px;height:350px;object-fit:cover;object-position:top}
+  #w-list{left:690px;top:150px;z-index:3}#w-det{left:690px;top:150px;z-index:4}
+  #pill2{z-index:5;left:676px;top:556px;padding:11px 20px 11px 14px;border-radius:999px;background:#0A93A8;color:#fff;font-weight:800;font-size:24px;display:flex;align-items:center;gap:9px;box-shadow:0 12px 30px rgba(10,147,168,.4)}
+  #pill2 svg{width:24px;height:24px}
+  /* D: cierre */
+  #d-lbl{left:0;top:118px;width:1280px;text-align:center;font-weight:800;font-size:26px;letter-spacing:.2em;text-transform:uppercase;color:#F5B700}
+  #d-ttl{left:0;top:164px;width:1280px;text-align:center;font-size:170px;white-space:nowrap}
+  #d-go{left:0;top:372px;width:1280px;display:flex;justify-content:center}
+  #d-go div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 60px 24px;border-radius:30px;background:#374DF5;box-shadow:0 22px 60px rgba(55,77,245,.5)}
+  #d-go small{font-size:23px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#DDE1FF}
+  #d-go b{font-size:64px;font-weight:800;letter-spacing:.005em}
+  #d-how{left:0;top:560px;width:1280px;text-align:center;font-size:29px;font-weight:700;color:#A9B1C9}
+  #d-how b{color:#fff}
+</style>
+</head>
+<body>
+<div id="bg"></div><div class="glow" id="g1"></div><div class="glow" id="g2"></div>
+<div class="abs" id="brand"><i></i>SlapScore</div>
+<div class="abs" id="tag">New</div>
+<div class="abs" id="site">slapscore.app</div>
+
+<div class="abs" id="a-lbl">SlapScore update</div>
+<div class="abs cond" id="a-ttl"></div>
+<div class="abs" id="a-chips">
+  <div class="chip" id="a-c1"><span style="background:#374DF5"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="19" height="11" rx="5.5"/><path d="M7.5 10v4M5.5 12h4"/><circle cx="15.5" cy="11" r=".6" fill="#fff"/><circle cx="17.5" cy="13" r=".6" fill="#fff"/></svg></span>Daily minigames</div>
+  <div class="chip" id="a-c2"><span style="background:#0A93A8"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.5 5M17 6h2.5a2.5 2.5 0 0 1-2.5 5"/></svg></span>EURO Cups</div>
+</div>
+
+<div class="abs lbl" id="b-lbl">Daily minigames</div>
+<div class="abs cond hd" id="b-hd">Play with real stats</div>
+<div class="hl" id="b-hl"></div>
+<div class="abs row" id="b1" style="top:282px"><span class="ic"><svg viewBox="0 0 24 24" fill="#F5B700"><path d="m12 2.8 2.800 5.700 6.300.9-4.550 4.450 1.070 6.250L12 17.150 6.380 20.100l1.070-6.250L2.900 9.400l6.300-.9z"/></svg></span><p><b>Guess the rating</b><small>Rate 5 real performances from yesterday</small></p></div>
+<div class="abs row" id="b2" style="top:392px"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8EA0FF" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3.500-3.500M20 16H6l3.500 3.500"/></svg></span><p><b>Higher or lower</b><small>Who has more in the last 30 days?</small></p></div>
+<div class="abs row" id="b3" style="top:502px"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#7CE0A0" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.500a2.500 2.500 0 0 0 2.500 5M17 6h2.500a2.500 2.500 0 0 1-2.500 5"/></svg></span><p><b>Weekly pick'em</b><small>Pick the Team of the Week before Monday</small></p></div>
+
+<div class="abs" id="phone"><div id="notch"></div><div id="screen"><img id="p1" src="g-rate.jpg" alt=""><img id="p2" src="g-hol.jpg" alt=""><img id="p3" src="g-pick.jpg" alt=""></div></div>
+<div class="abs" id="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2.500M9 2h6"/></svg>New games every day</div>
+
+<div class="abs lbl" id="c-lbl">Tournaments</div>
+<div class="abs cond hd" id="c-hd">EURO Cups</div>
+<div class="abs row" id="c1" style="top:282px"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8EA0FF" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 14h3M14 14h2"/></svg></span><p><b>Every match, rated</b><small>Each tournament with SlapScore ratings</small></p></div>
+<div class="abs row" id="c2" style="top:392px"><span class="ic"><svg viewBox="0 0 24 24" fill="#F5B700"><path d="m12 2.800 2.800 5.700 6.300.9-4.550 4.450 1.070 6.250L12 17.150 6.380 20.100l1.070-6.250L2.900 9.400l6.300-.9z"/></svg></span><p><b>Standings &amp; best player</b><small>Most wins, best rating and top scorer</small></p></div>
+<div class="abs row" id="c3" style="top:502px"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#7CE0A0" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><p><b>Next tournament</b><small>Date, countdown and the sign-up link</small></p></div>
+<div class="abs win" id="w-list"><div class="bar"><i></i><i></i><i></i><span>slapscore.app/euro-cups</span></div><img src="ec-list.jpg" alt=""></div>
+<div class="abs win" id="w-det"><div class="bar"><i></i><i></i><i></i><span>slapscore.app/euro-cups</span></div><img src="ec-detail.jpg" alt=""></div>
+<div class="abs" id="pill2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.700L21 8M21 3v5h-5"/></svg>Synced with eurocups.live</div>
+
+<div class="abs" id="d-lbl">Out now</div>
+<div class="abs cond" id="d-ttl">Try them today</div>
+<div class="abs" id="d-go"><div><small>Play on</small><b>slapscore.app</b></div></div>
+<div class="abs" id="d-how"><b>Games</b> tab · <b>Leagues › EURO Cups</b> · discord.gg/RUUzZPQT2g</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const cl = (x) => Math.max(0, Math.min(1, x));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (p) => 1 - Math.pow(1 - p, 3);
+const eio = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const back = (p) => { const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const set = (el, o, tr) => { el.style.opacity = o.toFixed(3); el.style.transform = tr || 'none'; el.style.visibility = o <= 0.002 ? 'hidden' : 'visible'; };
+// entra subiendo en [a, a+d] y sale en [out-260, out]
+const inOut = (el, t, a, out, { d = 420, dy = 34, dx = 0 } = {}) => {
+  const p = eo(seg(t, a, a + d)), q = eio(seg(t, out - 260, out));
+  set(el, p * (1 - q), `translate(${(dx * (1 - p)).toFixed(2)}px,${(dy * (1 - p) - 26 * q).toFixed(2)}px)`);
+};
+window.DURATION = 17800;
+const A = [0, 2800], B = [2800, 8800], C = [8800, 14200], D = [14200, 17800];
+const ttl = $('#a-ttl'); ttl.innerHTML = [...'WHAT’S NEW'].map((c) => (c === ' ' ? '<span>&nbsp;</span>' : `<span>${c}</span>`)).join(''); const letters = [...ttl.children];
+// en B, cada juego tiene su turno: se marca su fila y el móvil pasa a su pantalla
+const TURN = [B[0] + 700, B[0] + 2500, B[0] + 4200];
+window.renderAt = (t) => {
+  $('#g1').style.transform = `translate(${(Math.sin(t / 2600) * 40).toFixed(1)}px,${(Math.cos(t / 3100) * 26).toFixed(1)}px)`;
+  $('#g2').style.transform = `translate(${(Math.cos(t / 2900) * -46).toFixed(1)}px,${(Math.sin(t / 2400) * 30).toFixed(1)}px)`;
+  set($('#brand'), eo(seg(t, 0, 400)));
+  // la dirección de abajo se aparta mientras el móvil ocupa esa esquina
+  set($('#site'), eo(seg(t, 300, 800)) * (1 - seg(t, B[0], B[0] + 250)) + eo(seg(t, C[0], C[0] + 400)) * (1 - seg(t, D[0] - 200, D[0])) + eo(seg(t, D[0] + 900, D[0] + 1300)));
+  set($('#tag'), eo(seg(t, A[1] - 100, A[1] + 300)) * (1 - seg(t, D[0] - 260, D[0])), `translateY(${((1 - eo(seg(t, A[1] - 100, A[1] + 300))) * -16).toFixed(1)}px)`);
+  // A
+  { const out = eio(seg(t, A[1] - 300, A[1]));
+    inOut($('#a-lbl'), t, 80, A[1], { dy: 18 });
+    letters.forEach((l, i) => { const q = eo(seg(t, 200 + i * 50, 640 + i * 50)); l.style.opacity = (q * (1 - out)).toFixed(3); l.style.transform = `translateY(${((1 - q) * 90 - 30 * out).toFixed(1)}px)`; });
+    ttl.style.visibility = t < A[1] ? 'visible' : 'hidden';
+    [['#a-c1', 1000], ['#a-c2', 1250]].forEach(([s, a]) => { const p = back(seg(t, a, a + 480)); set($(s), cl(seg(t, a, a + 160)) * (1 - out), `translateY(${(-26 * out).toFixed(1)}px) scale(${(0.75 + 0.25 * p).toFixed(3)})`); });
+  }
+  // B
+  inOut($('#b-lbl'), t, B[0] + 100, B[1], { dy: 20 }); inOut($('#b-hd'), t, B[0] + 180, B[1]);
+  inOut($('#b1'), t, B[0] + 420, B[1], { dx: -40, dy: 0 }); inOut($('#b2'), t, B[0] + 640, B[1], { dx: -40, dy: 0 }); inOut($('#b3'), t, B[0] + 860, B[1], { dx: -40, dy: 0 });
+  { // marca de la fila del juego que se ve en el móvil
+    const k = t < TURN[1] ? 0 : t < TURN[2] ? 1 : 2, mv = k === 0 ? 0 : eio(seg(t, TURN[k], TURN[k] + 420)), y = 282 + 110 * (k - 1 + mv) - 2;
+    const vis = eo(seg(t, TURN[0], TURN[0] + 300)) * (1 - eio(seg(t, B[1] - 260, B[1])));
+    set($('#b-hl'), vis, `translateY(${(k === 0 ? 280 : y).toFixed(1)}px)`);
+  }
+  { const pin = eo(seg(t, B[0] + 250, B[0] + 900)), out = eio(seg(t, B[1] - 300, B[1])), fl = Math.sin(t / 900) * 5;
+    set($('#phone'), pin * (1 - out), `translate(${((1 - pin) * 200 + out * 60).toFixed(1)}px,${fl.toFixed(1)}px) rotate(${(3 - 3 * pin + Math.sin(t / 1300) * 0.8).toFixed(2)}deg)`);
+    // pantallas: la siguiente entra deslizando desde la derecha; la de la elección del equipo baja un poco al final
+    const sw = (i) => eio(seg(t, TURN[i] - 150, TURN[i] + 330));
+    const s1 = sw(1), s2 = sw(2), sc = eio(seg(t, TURN[2] + 900, B[1] - 300)) * -150;
+    $('#p1').style.transform = `translateX(${(-260 * s1).toFixed(1)}px)`;
+    $('#p2').style.transform = `translateX(${(260 * (1 - s1) - 260 * s2).toFixed(1)}px)`;
+    $('#p3').style.transform = `translate(${(260 * (1 - s2)).toFixed(1)}px,${sc.toFixed(1)}px)`;
+    const pp = back(seg(t, B[0] + 1300, B[0] + 1750));
+    set($('#pill'), cl(seg(t, B[0] + 1300, B[0] + 1500)) * (1 - out), `translateY(${(fl * 0.6).toFixed(1)}px) rotate(-3deg) scale(${pp.toFixed(3)})`);
+  }
+  // C
+  inOut($('#c-lbl'), t, C[0] + 100, C[1], { dy: 20 }); inOut($('#c-hd'), t, C[0] + 180, C[1]);
+  inOut($('#c1'), t, C[0] + 420, C[1], { dx: -40, dy: 0 }); inOut($('#c2'), t, C[0] + 900, C[1], { dx: -40, dy: 0 }); inOut($('#c3'), t, C[0] + 1380, C[1], { dx: -40, dy: 0 });
+  { // la lista de torneos entra primero; luego un torneo se pone delante y la lista queda detrás, en abanico
+    const pin = eo(seg(t, C[0] + 250, C[0] + 850)), fan = eio(seg(t, C[0] + 1900, C[0] + 2600)), out = eio(seg(t, C[1] - 300, C[1])), fl = Math.sin(t / 900) * 5;
+    set($('#w-list'), pin * (1 - out), `translate(${((1 - pin) * 220 - fan * 30 + out * 60).toFixed(1)}px,${(fl - fan * 70).toFixed(1)}px) rotate(${(2 - fan * 5).toFixed(2)}deg) scale(${(1 - fan * 0.1).toFixed(3)})`);
+    set($('#w-det'), cl(seg(t, C[0] + 1900, C[0] + 2100)) * (1 - out), `translate(${(30 + (1 - fan) * 160 + out * 60).toFixed(1)}px,${(-fl + 70 + (1 - fan) * 40).toFixed(1)}px) rotate(${(2 * fan).toFixed(2)}deg) scale(${(0.9 + fan * 0.05).toFixed(3)})`);
+    const pp = back(seg(t, C[0] + 1100, C[0] + 1550));
+    set($('#pill2'), cl(seg(t, C[0] + 1100, C[0] + 1300)) * (1 - out), `translateY(${(fl * 0.6).toFixed(1)}px) rotate(-3deg) scale(${pp.toFixed(3)})`);
+  }
+  // D
+  { inOut($('#d-lbl'), t, D[0] + 60, 1e9, { dy: 18 });
+    const p = back(seg(t, D[0] + 120, D[0] + 680)); set($('#d-ttl'), cl(seg(t, D[0] + 120, D[0] + 340)), `scale(${(0.7 + 0.3 * p).toFixed(3)})`);
+    const j = back(seg(t, D[0] + 700, D[0] + 1250)), pulse = 1 + Math.sin(Math.max(0, t - D[0] - 1250) / 330) * 0.018;
+    set($('#d-go'), cl(seg(t, D[0] + 700, D[0] + 900)), `scale(${((0.8 + 0.2 * j) * pulse).toFixed(4)})`);
+    inOut($('#d-how'), t, D[0] + 1200, 1e9, { dy: 20 });
+  }
+  return String(t);
+};
+window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]).then(() => { window.renderAt(0); return true; });
+</script>
+</body>
+</html>

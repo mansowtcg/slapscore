@@ -1220,6 +1220,37 @@ document.addEventListener('click', (e) => {
   else if (e.target.closest('[data-gw-open]')) { e.preventDefault(); giveawaySheet(); }
   else if (e.target.closest('[data-gw-x]')) { e.preventDefault(); const g = giveaway(); try { if (g) localStorage.setItem(GW_X_KEY, g.id); } catch {} $$('#gw-banner').forEach((x) => x.remove()); }
 });
+// ---------- vídeo de novedades ----------
+// config/settings.json -> "promo": { "id", "until", "video", "poster" }. Hasta la fecha de «until», a quien ya conoce la
+// web (ha visto o saltado el tutorial) le sale una vez, al entrar, el vídeo de lo último con enlaces a cada novedad.
+// Si hay un sorteo en marcha, va antes el sorteo y el vídeo queda para otra visita. A quien llega por primera vez le
+// sale el tutorial, que ya lo cuenta todo.
+const PROMO_KEY = 'slapscore-promo';
+function promo() {
+  const g = S.settings && S.settings.promo; if (!g || typeof g !== 'object') return null;
+  const until = Date.parse(g.until), id = String(g.id || '');
+  if (!(until > Date.now()) || !/^[\w-]{1,24}$/.test(id)) return null;
+  const media = (u) => (/^assets\/promo\/[\w-]{1,40}\.(mp4|jpg|png|webp)$/.test(String(u || '')) ? '/' + u : '');
+  const video = media(g.video); if (!video || !/\.mp4$/.test(video)) return null;
+  return { id, video, poster: media(g.poster) };
+}
+const promoDue = () => { const g = promo(); if (!g || isBot() || !tourDone() || route().view === 'admin') return false; try { return localStorage.getItem(PROMO_KEY) !== g.id; } catch { return false; } };
+function promoSheet() {
+  const g = promo(); if (!g) return;
+  const media = `<video class="gw-video" src="${esc(g.video)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"${REDUCED.matches ? ' controls' : ' autoplay'}></video>`;
+  const ovl = openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Novedades en SlapScore'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
+    <div class="sheet-b dc-note gw-note">${media}
+      <p class="gw-lead">${esc(t('Minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.'))}</p>
+      <a class="btn primary" href="#juegos" data-close data-promo-go="games" autofocus>${esc(t('Jugar a los minijuegos'))}${ICON.right}</a><a class="btn" href="#eurocups" data-close data-promo-go="eurocups">${esc(t('Ver EURO Cups'))}${ICON.right}</a><button type="button" class="btn dc-later" data-close>${esc(t('Ahora no'))}</button></div>`, 'dc-sheet gw-sheet');
+  const vid = $('.gw-video', ovl); if (vid && !REDUCED.matches) { vid.muted = true; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.controls = true; }); }
+}
+function maybePromoNote(tries = 0) {
+  if (!promoDue()) { gwThisVisit = false; return; }
+  if ($('#ovl') || $('#lang-menu') || document.querySelector('.tour')) { if (tries < 8) setTimeout(() => maybePromoNote(tries + 1), 2000); else gwThisVisit = false; return; }
+  try { localStorage.setItem(PROMO_KEY, promo().id); } catch {}
+  hideTip(false); promoSheet(); trackEvent('promo');
+}
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-promo-go]'); if (a) trackEvent('promo-' + a.getAttribute('data-promo-go')); });
 // ---------- buzón de sugerencias ----------
 // La web y su API (Worker de Cloudflare) están en la misma dirección: el token del administrador nunca sale de ella
 function apiBase() { return ''; }
@@ -3018,10 +3049,12 @@ document.addEventListener('click', (e) => { if (e.target.closest && e.target.clo
     MAIN.innerHTML = `<div class="card empty"><strong>${esc(t('No se pudieron cargar los partidos.'))}</strong><p>${esc(e.status === 404 ? t('El robot aún no ha publicado datos.') : t('Comprueba tu conexión y vuelve a intentarlo.'))}</p><button class="btn" type="button" data-reload>${esc(t('Reintentar'))}</button></div>`;
     return;
   }
-  gwThisVisit = gwDue();
+  // un aviso grande como mucho por visita: el sorteo o, si no hay, el vídeo de novedades (Ko-fi y Discord esperan)
+  const gw = gwDue();
+  gwThisVisit = gw || promoDue();
   renderChrome(); go({ instant: true }); S.booted = true;
   trackView(route());
-  if (gwThisVisit) setTimeout(maybeGiveawayNote, 900);
+  if (gwThisVisit) setTimeout(gw ? maybeGiveawayNote : maybePromoNote, 900);
   setTimeout(maybeKofiNote, 3000);
   setTimeout(maybeDiscordNote, 3600);
 })();

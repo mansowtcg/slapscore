@@ -147,6 +147,11 @@ export function giveawayOf(settings, now = Date.now()) {
   return { until, n: Math.max(1, Math.min(99, parseInt(g.winners, 10) || 1)), channel: /^[\w-]{1,32}$/.test(String(g.channel || '')) ? String(g.channel) : 'giveaway',
     channelId: /^\d{5,25}$/.test(String(g.channelId || '')) ? String(g.channelId) : '', video: /^assets\/promo\/[\w-]{1,40}\.mp4$/.test(String(g.video || '')) ? String(g.video) : '' };
 }
+// Vídeo de novedades (config/settings.json -> promo): va adjunto al aviso de novedades de #announcements mientras dure
+export function promoOf(settings, now = Date.now()) {
+  const g = settings && settings.promo; if (!g || typeof g !== 'object') return '';
+  return Date.parse(g.until) > now && /^assets\/promo\/[\w-]{1,40}\.mp4$/.test(String(g.video || '')) ? String(g.video) : '';
+}
 // El anuncio del sorteo en #announcements (con el vídeo adjunto, si lo hay). La fecha va como marca de tiempo de
 // Discord: cada uno la ve en su hora.
 export function giveawayMessage(g, roles = {}) {
@@ -213,7 +218,7 @@ async function context() {
   const [awards, state, news] = [await readJSON(path.join(DATA, 'awards.json'), null), await readJSON(STATE, {}), await newsInfo()];
   // el vídeo vertical se puede apagar en los ajustes: "social": { "video": false }
   const video = !(settings.social && settings.social.video === false);
-  return { hooks, roles, force, dailyDays, now, awards, state, news, video, hidden, giveaway: giveawayOf(settings, now) };
+  return { hooks, roles, force, dailyDays, now, awards, state, news, video, hidden, giveaway: giveawayOf(settings, now), promo: promoOf(settings, now) };
 }
 
 // Imágenes: las mismas que hace la web con «Compartir imagen» en Premios, sacadas con un navegador sin ventana.
@@ -334,7 +339,10 @@ async function main() {
     } else if (k === 'giveaway') {
       msg = giveawayMessage(C.giveaway, C.roles);
       if (C.giveaway.video) { try { const V = await import('./video.js'), data = await fs.readFile(path.join(ROOT, C.giveaway.video)); if (data.length <= V.VIDEO_MAX) video = { name: 'giveaway.mp4', data }; } catch {} }
-    } else msg = buildMessage(k, { awards: C.awards, headline: C.news.headline, roles: C.roles, hasImage: !!file });
+    } else {
+      msg = buildMessage(k, { awards: C.awards, headline: C.news.headline, roles: C.roles, hasImage: !!file });
+      if (k === 'news' && C.promo) { try { const V = await import('./video.js'), data = await fs.readFile(path.join(ROOT, C.promo)); if (data.length <= V.VIDEO_MAX) video = { name: 'whats-new.mp4', data }; } catch {} }
+    }
     if (process.env.DRY_RUN === '1') { console.log(`[prueba] ${k}${Array.isArray(file) ? ` (con ${file.length} imágenes)` : file ? ` (con imagen de ${Math.round(file.data.length / 1024)} KB)` : ''}${video ? ` (con vídeo de ${(video.data.length / 1048576).toFixed(1)} MB)` : ''}:\n${JSON.stringify(msg, null, 2)}`); continue; }
     const hook = k === 'news' || k === 'giveaway' ? C.hooks.news : k === 'daily' ? C.hooks.daily : C.hooks.totw;
     let ok = await send(hook, msg, [...(Array.isArray(file) ? file : [file]), video]);

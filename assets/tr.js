@@ -1025,4 +1025,11 @@ export default {
   "Con al menos {n} partidos en el torneo, por nota media.": "Turnuvada en az {n} maçı olanlar, ortalama nota göre.",
   "Más victorias": "En çok galibiyet",
   "Va primero": "Şu an lider",
+  // novedades de diciembre de 2026: vídeo al entrar, minijuegos y EURO Cups
+  "Novedades en SlapScore": "SlapScore'da yenilikler",
+  "Minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.": "Gerçek istatistiklerle günlük mini oyunlar ve tüm maçları ile SlapScore notlarıyla EURO Cups turnuvaları.",
+  "Jugar a los minijuegos": "Mini oyunları oyna",
+  "Ver EURO Cups": "EURO Cups'a göz at",
+  "Nuevo: minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.": "Yeni: gerçek istatistiklerle günlük mini oyunlar ve tüm maçları ile SlapScore notlarıyla EURO Cups turnuvaları.",
+  "Los torneos de un día de eurocups.live con todos sus partidos y las notas de SlapScore: clasificación, mejor jugador, máximo goleador y el próximo torneo con el enlace para apuntarse.": "eurocups.live'ın tek günlük turnuvaları, tüm maçları ve SlapScore notlarıyla: sıralama, en iyi oyuncu, gol kralı ve kayıt bağlantısıyla bir sonraki turnuva.",
 };
