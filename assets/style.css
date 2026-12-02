@@ -1660,7 +1660,7 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .gm-pts span{font-weight:700;color:var(--muted)}
 .gm-pts.hi b{color:var(--win)}.gm-pts.mid b{color:var(--r-meh)}.gm-pts.lo b{color:var(--loss)}
 .gm-who{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none!important;min-width:0}
-.gm-who>span{display:flex;flex-direction:column;min-width:0}
+.gm-who>span:not(.av){display:flex;flex-direction:column;min-width:0}
 .gm-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gm-who small{color:var(--muted);font-weight:600;font-size:12.5px}
 /* resumen del día: las 5 en la franja */
@@ -1675,7 +1675,7 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .gm-line{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 52px;align-items:center;gap:16px;padding:10px 16px;color:var(--fg);text-decoration:none!important}
 .gm-line:hover{background:var(--surface-2)}
 .gm-ln{display:flex;align-items:center;gap:10px;min-width:0}
-.gm-ln>span{display:flex;flex-direction:column;min-width:0}
+.gm-ln>span:not(.av){display:flex;flex-direction:column;min-width:0}
 .gm-ln b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gm-ln small{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
 .gm-mini{position:relative;height:16px;margin:0 6px}
@@ -1762,7 +1762,7 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .gm-res-l{display:flex;flex-direction:column;padding:0 0 8px}
 .gm-r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 16px;color:var(--fg);text-decoration:none!important}
 .gm-r:hover{background:var(--surface-2)}
-.gm-r>span{display:flex;flex-direction:column;min-width:0}
+.gm-r>span:not(.av){display:flex;flex-direction:column;min-width:0}
 .gm-r b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gm-r small{color:var(--muted);font-size:12px;font-weight:600}
 .gm-r.hit small{color:var(--win);font-weight:800}
@@ -1775,7 +1775,7 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .gm-wp a{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px 3px 3px;border-radius:999px;background:var(--surface-2);color:var(--fg);font-size:12.5px;font-weight:700;text-decoration:none!important}
 .gm-wp a.hit{background:color-mix(in srgb,var(--win) 15%,transparent);box-shadow:inset 0 0 0 1.5px var(--win)}
 .gm-wp a.miss{color:var(--muted)}
-.gm-wp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gm-wp a>span:not(.av){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* la única animación: la respuesta a lo que acabas de hacer */
 @media (prefers-reduced-motion:no-preference){
   .gm-ice.show .gm-puck.real{animation:gm-in .5s var(--ease) both}
