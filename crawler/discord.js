@@ -194,16 +194,26 @@ async function context() {
   for (const [k, v] of [['DISCORD_WEBHOOK_TOTW', hooks.totw], ['DISCORD_WEBHOOK_NEWS', hooks.news], ['DISCORD_WEBHOOK_DAILY', hookOk(process.env.DISCORD_WEBHOOK_DAILY)]]) if (process.env[k] && !v) console.error(`::warning::${k} no parece la dirección de un webhook de Discord: se ignora.`);
   const settings = await readJSON(path.join(ROOT, 'config', 'settings.json'), {});
   const roles = settings.discordRoles && typeof settings.discordRoles === 'object' ? settings.discordRoles : {};
-  const force = ['totw', 'month', 'news', 'daily', 'giveaway'].includes(process.env.DISCORD_FORCE) ? process.env.DISCORD_FORCE : '';
+  // DISCORD_FORCE también admite «daily:AAAA-MM-DD» o «daily:AAAA-MM-DD..AAAA-MM-DD»: publica a mano los resúmenes de
+  // esos días (de ayer hacia atrás, como mucho 31), del más antiguo al más reciente. No cambia lo apuntado.
+  const now = process.env.NOW ? Date.parse(process.env.NOW) : Date.now();
+  const rawForce = String(process.env.DISCORD_FORCE || '').trim();
+  const dm = /^daily:(\d{4}-\d\d-\d\d)(?:\.\.(\d{4}-\d\d-\d\d))?$/.exec(rawForce);
+  let dailyDays = null;
+  if (dm) {
+    const last = [dm[2] || dm[1], dailyDay(now)].sort()[0];
+    dailyDays = []; for (let d = dm[1]; d <= last && dailyDays.length < 31; d = dayAdd(d, 1)) dailyDays.push(d);
+    if (!dailyDays.length) dailyDays = null;
+  }
+  const force = dailyDays ? 'daily' : ['totw', 'month', 'news', 'daily', 'giveaway'].includes(rawForce) ? rawForce : '';
   // resumen diario: en su propio canal si hay webhook para él (DISCORD_WEBHOOK_DAILY); si no, en el de los premios.
   // Se apaga con "discordDaily": false en los ajustes.
   hooks.daily = settings.discordDaily === false ? '' : hookOk(process.env.DISCORD_WEBHOOK_DAILY) ? process.env.DISCORD_WEBHOOK_DAILY.trim() : hooks.totw;
   const hidden = new Set((Array.isArray(settings.hiddenPlayers) ? settings.hiddenPlayers : []).map((x) => String(x).trim()));
-  const now = process.env.NOW ? Date.parse(process.env.NOW) : Date.now();
   const [awards, state, news] = [await readJSON(path.join(DATA, 'awards.json'), null), await readJSON(STATE, {}), await newsInfo()];
   // el vídeo vertical se puede apagar en los ajustes: "social": { "video": false }
   const video = !(settings.social && settings.social.video === false);
-  return { hooks, roles, force, now, awards, state, news, video, hidden, giveaway: giveawayOf(settings, now) };
+  return { hooks, roles, force, dailyDays, now, awards, state, news, video, hidden, giveaway: giveawayOf(settings, now) };
 }
 
 // Imágenes: las mismas que hace la web con «Compartir imagen» en Premios, sacadas con un navegador sin ventana.
@@ -270,6 +280,15 @@ export async function syncDailyWeb(day, hidden) {
   await fs.writeFile(file, JSON.stringify({ ...days[0], prev: days.slice(1) })); console.log(`Resumen diario para la web: ${day} (+${days.length - 1} días antes)`);
 }
 
+// Resumen diario de un día: el mensaje y sus imágenes (las de renderDaily), o null si ese día no hay nada que contar
+const dailyDir = (C, day) => (C.dailyDays ? path.join(IMG, 'daily-' + day) : IMG);
+async function dailyPost(C, day) {
+  const D = computeDaily(await loadDay(DATA, day), { hidden: C.hidden }), pics = [];
+  for (const [x, name] of Object.entries(DAILY_FILES)) { try { pics.push({ k: x, name, data: await fs.readFile(path.join(dailyDir(C, day), name)) }); } catch {} }
+  const msg = dailyMessage(day, D, C.roles, Object.fromEntries(pics.map((x) => [x.k, true])));
+  return msg ? { msg, file: pics.length ? pics.map(({ name, data }) => ({ name, data })) : null } : null;
+}
+
 async function main() {
   const cmd = process.argv[2];
   const C = await context();
@@ -278,9 +297,9 @@ async function main() {
   if (cmd === 'plan') { if (P.due.length) console.log(P.due.join('\n')); return; }
   if (cmd === 'render') {
     // resumen diario: sus tres imágenes
-    if (P.due.includes('daily')) {
-      try { const day = dailyDay(C.now); await renderDaily(day, computeDaily(await loadDay(DATA, day), { hidden: C.hidden })); }
-      catch (e) { console.log(`::warning::No se pudieron hacer las imágenes del resumen diario: ${e.message}`); }
+    if (P.due.includes('daily')) for (const day of C.dailyDays || [dailyDay(C.now)]) {
+      try { await renderDaily(day, computeDaily(await loadDay(DATA, day), { hidden: C.hidden }), dailyDir(C, day)); }
+      catch (e) { console.log(`::warning::No se pudieron hacer las imágenes del resumen diario (${day}): ${e.message}`); }
     }
     const k = P.due.filter((x) => FILES[x]); if (!k.length) return;
     await render(k);
@@ -295,14 +314,23 @@ async function main() {
     if (FILES[k]) { try { file = { name: FILES[k], data: await fs.readFile(path.join(IMG, FILES[k])) }; } catch {} }
     if (FILES[k] && C.video) { try { const V = await import('./video.js'), data = await fs.readFile(path.join(IMG, V.VIDEO_NAMES[k])); if (data.length <= V.VIDEO_MAX) video = { name: V.VIDEO_NAMES[k], data }; } catch {} }
     let msg;
+    if (k === 'daily' && C.dailyDays) {
+      // a mano, varios días seguidos: uno por mensaje, del más antiguo al más reciente
+      for (const day of C.dailyDays) {
+        const x = await dailyPost(C, day); if (!x) { console.log(`Discord: daily sin nada que contar (${day})`); continue; }
+        if (process.env.DRY_RUN === '1') { console.log(`[prueba] daily ${day}${x.file ? ` (con ${x.file.length} imágenes)` : ''}`); continue; }
+        const ok = await send(C.hooks.daily, x.msg, x.file);
+        console.log(`Discord: daily ${day} ${ok ? 'publicado' : 'NO publicado'}${x.file ? ` (con ${x.file.length} imágenes)` : ''}`);
+        if (!ok) failed++;
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      continue;
+    }
     if (k === 'daily') {
       // el resumen de ayer se calcula ahora, con los partidos de ese día
-      const day = dailyDay(C.now), D = computeDaily(await loadDay(DATA, day), { hidden: C.hidden });
-      const pics = [];
-      for (const [x, name] of Object.entries(DAILY_FILES)) { try { pics.push({ k: x, name, data: await fs.readFile(path.join(IMG, name)) }); } catch {} }
-      msg = dailyMessage(day, D, C.roles, Object.fromEntries(pics.map((x) => [x.k, true])));
-      if (msg && pics.length) file = pics.map(({ name, data }) => ({ name, data }));
-      if (!msg) { console.log(`Discord: daily sin nada que contar (${day})`); if (C.force !== k) st.daily = day; continue; }
+      const day = dailyDay(C.now), x = await dailyPost(C, day);
+      if (!x) { console.log(`Discord: daily sin nada que contar (${day})`); if (C.force !== k) st.daily = day; continue; }
+      msg = x.msg; file = x.file;
     } else if (k === 'giveaway') {
       msg = giveawayMessage(C.giveaway, C.roles);
       if (C.giveaway.video) { try { const V = await import('./video.js'), data = await fs.readFile(path.join(ROOT, C.giveaway.video)); if (data.length <= V.VIDEO_MAX) video = { name: 'giveaway.mp4', data }; } catch {} }
