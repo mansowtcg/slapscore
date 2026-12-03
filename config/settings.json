@@ -22,9 +22,6 @@
     "tags": "#SlapshotRebound #SlapScore"
   },
   "hiddenPlayers": [],
-  "adjust": {
-    "844948": -1
-  },
   "giveaway": {
     "id": "2026-11",
     "until": "2026-11-29T23:59:00+01:00",
@@ -53,5 +50,8 @@
     "767574",
     "883507",
     "1999331"
-  ]
+  ],
+  "adjustOff": {
+    "844948": -1
+  }
 }
