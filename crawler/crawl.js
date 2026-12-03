@@ -82,6 +82,7 @@ const P = {
   bucket: (b) => path.join(DATA, 'p', b + '.json.gz'),
   aggD: (day) => path.join(INT, 'agg', 'd', day + '.json.gz'),
   aggM: (m) => path.join(INT, 'agg', 'm', m + '.json.gz'),
+  reg: (day) => path.join(INT, 'reg', day + '.json.gz'),
   outbox: (day) => path.join(INT, 'outbox', day + '.json.gz'),
 };
 
@@ -689,6 +690,17 @@ function dayAggOf(entries) {
   round5(o.p); round5(o.c);
   return o;
 }
+// Partidos públicos de cada jugador por zona (eu, na, oce...: la primera parte de la región del servidor), para
+// los rankings por región: {id: {zona: partidos}}
+const zoneOf = (r) => String(r || '').split('-')[0].toLowerCase().replace(/[^a-z]/g, '').slice(0, 8);
+function regOf(entries) {
+  const o = {};
+  for (const e of entries) {
+    if (isCustom(e.y)) continue; const z = zoneOf(e.r); if (!z) continue;
+    for (const p of e.p || []) if (p[0]) { const x = o[p[0]] || (o[p[0]] = {}); x[z] = (x[z] || 0) + 1; }
+  }
+  return o;
+}
 // Lee un archivo de totales (formato v2; uno antiguo, sin separar, cuenta como públicas)
 const aggSplit = (o) => (o && o.v === AGG_V ? { p: o.p || {}, c: o.c || {} } : { p: o || {}, c: {} });
 const addInto = (dst, src) => { for (const [pid, a] of Object.entries(src)) { const s = dst[pid] || (dst[pid] = new Array(a.length).fill(0)); a.forEach((x, k) => { s[k] += x; }); } };
@@ -706,7 +718,8 @@ for (const day of [...dirtyDays].sort()) {
     parts.push({ c, n: ch.list.length, v });
     all.push(...ch.list);
   }
-  if (!all.length) { delete S.days[day]; await out.rm(P.meta(day)); await out.rm(ddir); await out.rm(P.aggD(day)); continue; }
+  if (!all.length) { delete S.days[day]; await out.rm(P.meta(day)); await out.rm(ddir); await out.rm(P.aggD(day)); await out.rm(P.reg(day)); continue; }
+  if (day >= M30) await out.json(P.reg(day), regOf(all));
   all.sort((a, b) => b.t - a.t);
   const counts = new Map();
   for (const e of all) { const k = `${e.y}\u0001${e.r}\u0001${e.a}`; counts.set(k, (counts.get(k) || 0) + 1); }
@@ -875,7 +888,39 @@ for (const [w, map] of [['a', TA], ['m', TM], ['k', TK]]) {
   };
 }
 const withMMR = pubIds.filter((pid) => players[pid] && players[pid].mmr != null).sort((a, b) => players[b].mmr - players[a].mmr);
-rankings.mmr = withMMR.slice(0, 10).map((pid) => ({ id: pid, n: displayName(pid), rk: players[pid].rk, rank: players[pid].rank, mmr: players[pid].mmr }));
+const mmrRow = (pid) => ({ id: pid, n: displayName(pid), rk: players[pid].rk, rank: players[pid].rank, mmr: players[pid].mmr });
+rankings.mmr = withMMR.slice(0, 10).map(mmrRow);
+// rankings por región: cada jugador cuenta en la zona donde más partidos públicos ha jugado en los últimos 30 días
+// (slapshot.gg no da el país). Los días sin su archivo de zonas (de antes de esto) se sacan una vez de sus partidos.
+{
+  const zones = new Map();   // id -> {zona: partidos}
+  for (let d = M30; d <= TODAY; d = dayAdd(d, 1)) {
+    let x = await readJSON(P.reg(d), null);
+    if (!x && S.days[d]) {
+      const all = []; for (const f of await list(path.join(DATA, 'days', d))) if (f.endsWith('.json.gz')) all.push(...(await readJSON(path.join(DATA, 'days', d, f), [])));
+      x = regOf(all); if (all.length) await out.json(P.reg(d), x);
+    }
+    for (const [pid, z] of Object.entries(x || {})) { const s = zones.get(pid) || {}; for (const [k, n] of Object.entries(z)) s[k] = (s[k] || 0) + n; zones.set(pid, s); }
+  }
+  for (const f of await list(path.join(INT, 'reg'))) if (f.slice(0, 10) < M30) await out.rm(path.join(INT, 'reg', f));
+  const mainZone = new Map();
+  for (const [pid, z] of zones) { const best = Object.entries(z).sort((a, b) => b[1] - a[1])[0]; if (best) mainZone.set(pid, best[0]); }
+  const count = new Map(); for (const z of mainZone.values()) count.set(z, (count.get(z) || 0) + 1);
+  rankings.reg = {};
+  for (const [z, n] of [...count.entries()].sort((a, b) => b[1] - a[1])) {
+    if (n < 30) continue;   // zonas con muy poca gente: no salen
+    const R = { n };
+    for (const [w, map] of [['a', TA], ['m', TM], ['k', TK]]) {
+      const objs = [...map.entries()].filter(([pid]) => mainZone.get(pid) === z).map(([pid, a]) => ({ pid, a: C.aggObj(a) }));
+      const minGp = rankings[w] ? rankings[w].min : 5;
+      R[w] = { min: minGp, avg: top10(objs, (a) => a.rs / a.gp, minGp), g: top10(objs, (a) => a.g), as: top10(objs, (a) => a.as), ga: top10(objs, (a) => a.g + a.as),
+        mvp: top10(objs, (a) => a.mvp), sv: top10(objs, (a) => a.sv), ps: top10(objs, (a) => a.ps), tk: top10(objs, (a) => a.tk),
+        bl: top10(objs, (a) => a.bl), wp: top10(objs, (a) => a.w / a.gp, minGp), gp: top10(objs, (a) => a.gp) };
+    }
+    R.mmr = withMMR.filter((pid) => mainZone.get(pid) === z).slice(0, 10).map(mmrRow);
+    rankings.reg[z] = R;
+  }
+}
 verOf.rankings = (await out.json(path.join(DATA, 'rankings.json'), rankings)).v;
 
 lap('tables');

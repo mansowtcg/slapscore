@@ -33,6 +33,10 @@
     "video": "assets/promo/giveaway.mp4",
     "poster": "assets/promo/giveaway.jpg"
   },
+  "discordBot": {
+    "appId": "",
+    "publicKey": ""
+  },
   "promo": {
     "id": "2026-12",
     "until": "2026-12-31T23:59:00+01:00",

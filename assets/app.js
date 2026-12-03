@@ -366,6 +366,9 @@ function toast(msg, ms = 3800) {
 // Enlace de apoyo (Ko-fi u otro) configurable desde el panel; si no hay, no se muestra nada
 function supportUrl() { const u = String((S.settings && S.settings.support) || '').trim(); return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; }
 // Servidor de Discord de la comunidad: enlace de invitación configurable desde el panel; si no hay, no se muestra nada
+// Bot de Discord (cloudflare/bot.js): enlace para añadirlo a un servidor o a la cuenta, si está configurado en los ajustes
+function botUrl() { const id = String((S.settings && S.settings.discordBot && S.settings.discordBot.appId) || ''); return /^\d{17,20}$/.test(id) ? `https://discord.com/oauth2/authorize?client_id=${id}` : ''; }
+document.addEventListener('click', (e) => { if (e.target.closest('[data-bot]')) trackEvent('bot'); });
 function discordUrl() { const u = String((S.settings && S.settings.discord) || '').trim(); return /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]{2,40}$/.test(u) ? u : ''; }
 const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 300));
 function isAdmin() { try { return !!JSON.parse(localStorage.getItem(ADMIN_KEY) || 'null')?.token; } catch { return false; } }
@@ -570,7 +573,7 @@ function setNav(view) {
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
-  document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore';
+  document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore · Slapshot: Rebound stats';
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
 const SCROLL = new Map(), STACK = [lastHash];
@@ -1121,7 +1124,7 @@ document.addEventListener('click', (e) => {
 // Invitación al servidor de Discord de la comunidad (portada)
 function discordCard(cls = '') {
   const url = discordUrl(); if (!url) return '';
-  return `<div class="card in dc-card ${cls}"><div class="card-b"><b>${ICON.users}${esc(t('Únete al Discord de SlapScore'))}</b><p>${esc(t('Novedades, el equipo de la semana, sugerencias y gente con la que jugar.'))}</p><a class="btn discord" href="${esc(url)}" target="_blank" rel="noopener" data-dc>${esc(t('Entrar al Discord'))}${ICON.right}</a></div></div>`;
+  return `<div class="card in dc-card ${cls}"><div class="card-b"><b>${ICON.users}${esc(t('Únete al Discord de SlapScore'))}</b><p>${esc(t('Novedades, el equipo de la semana, sugerencias y gente con la que jugar.'))}</p><a class="btn discord" href="${esc(url)}" target="_blank" rel="noopener" data-dc>${esc(t('Entrar al Discord'))}${ICON.right}</a>${botUrl() ? `<a class="tbtn dc-bot" href="${esc(botUrl())}" target="_blank" rel="noopener" data-bot>${esc(t('Añadir el bot a tu servidor'))}${ICON.right}</a>` : ''}</div></div>`;
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-dc]')) trackEvent('discord'); });
 // Cómo conseguir la prioridad con Ko-fi: cualquier cantidad y el ID de jugador en el mensaje (cloudflare/kofi.js lo lee)
@@ -1946,7 +1949,7 @@ async function shareImage(kind, obj, fname) {
       date: (ms) => `${shortDate(ms)} · ${DF_TIME.format(new Date(ms))}`, statLine: statPlain, rankSrc: (rk) => rk ? officialSrc(rk, 128) : null, rankName: (rk) => (C.parseRank(rk) || {}).name || '',
       endLabel: kind === 'match' ? endLabel(obj.endReason, obj.ot) + (obj.per ? ' · ' + obj.per.map((x) => `${x.score.home}-${x.score.away}`).join(' · ') : '') : '' };
     X.day = (ms) => shortDate(ms);
-    const cv = kind === 'match' ? await Sh.matchImage(obj, X) : kind === 'week' || kind === 'month' ? await Sh.awardImage(kind, obj, X) : kind === 'summary' ? await Sh.summaryImage(obj, X) : kind === 'recap' ? await Sh.recapImage(obj, X) : await Sh.profileImage(obj, X);
+    const cv = kind === 'tournament' ? await Sh.tournamentImage(obj, X) : kind === 'match' ? await Sh.matchImage(obj, X) : kind === 'week' || kind === 'month' ? await Sh.awardImage(kind, obj, X) : kind === 'summary' ? await Sh.summaryImage(obj, X) : kind === 'recap' ? await Sh.recapImage(obj, X) : await Sh.profileImage(obj, X);
     const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
     if (!$('#sh-pv')) return;
     const url = URL.createObjectURL(blob), file = new File([blob], fname, { type: 'image/png' });
@@ -2024,7 +2027,7 @@ async function viewPlayer(pid, tok) {
   }
   if (!live(tok)) return;
   PV.hist = 'all'; PV.histN = 15;
-  document.title = `${P.n} · SlapScore`;
+  document.title = `${P.n} · Slapshot: Rebound stats · SlapScore`;
   const allGames = P._g.filter((g) => !S.hidden.has(g.i));
   const mode = modeFor(P), cus = mode === 'cus';
   const games = modeGames(allGames, mode);
@@ -2378,7 +2381,10 @@ function drawPlayers(all) {
 // RANKINGS
 // =====================================================================
 const rkTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Secciones'))}"><a href="#rankings" aria-current="${on === 'rankings' ? 'page' : 'false'}">${esc(t('Rankings'))}</a><a href="#records" aria-current="${on === 'records' ? 'page' : 'false'}">${esc(t('Récords'))}</a><a class="m-only" href="#premios" aria-current="${on === 'premios' ? 'page' : 'false'}">${esc(t('Premios'))}</a><a href="#racha" aria-current="${on === 'racha' ? 'page' : 'false'}">${esc(t('En racha'))}</a></div>`;
-const RK = { win: 'a' };
+const RK = { win: 'a', reg: '' };
+// Zonas de los rankings por región (crawler/crawl.js: donde más partidos públicos ha jugado cada uno en 30 días)
+const ZONES = { eu: 'Europa', na: 'Norteamérica', oce: 'Oceanía', sa: 'Sudamérica', asia: 'Asia', me: 'Oriente Medio', af: 'África' };
+const zoneName = (z) => (ZONES[z] ? t(ZONES[z]) : String(z).toUpperCase());
 async function viewRankings(tok) {
   MAIN.innerHTML = `${rkTabs('rankings')}<h1 class="h1 in">${esc(t('Rankings'))}</h1><p class="lead">${esc(t('Los mejores de la comunidad en partidas públicas. Las medias piden un mínimo de partidos para contar.'))}</p>
     <div class="toolbar" style="margin-bottom:16px"><div class="seg" role="group" aria-label="${esc(t('Periodo'))}">${[['a', 'Siempre'], ['m', '30 días'], ['k', '7 días']].map(([k, l]) => `<button type="button" data-w="${k}" aria-pressed="${RK.win === k}">${esc(t(l))}</button>`).join('')}</div></div>
@@ -2386,6 +2392,13 @@ async function viewRankings(tok) {
   let R; try { R = await loadRankings(); } catch (e) { if (live(tok)) errorBox(e); return; }
   if (!live(tok)) return;
   $$('[data-w]', MAIN).forEach((b) => b.addEventListener('click', () => { RK.win = b.getAttribute('data-w'); $$('[data-w]', MAIN).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); drawRankings(R); }));
+  // región: todas o una zona (solo las que tienen bastante gente)
+  const zs = Object.keys(R.reg || {});
+  if (!zs.includes(RK.reg)) RK.reg = '';
+  if (zs.length) {
+    $('.toolbar', MAIN).insertAdjacentHTML('beforeend', `<div class="seg" role="group" aria-label="${esc(t('Región'))}">${[['', t('Todas')], ...zs.map((z) => [z, zoneName(z)])].map(([k, l]) => `<button type="button" data-rg="${esc(k)}" aria-pressed="${RK.reg === k}">${esc(l)}</button>`).join('')}</div>`);
+    $$('[data-rg]', MAIN).forEach((b) => b.addEventListener('click', () => { RK.reg = b.getAttribute('data-rg'); $$('[data-rg]', MAIN).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); drawRankings(R); }));
+  }
   drawRankings(R);
   // reparto de rangos (de la lista de búsqueda, que tiene el rango de todos)
   loadSearch().then((rows) => { S.distHTML = rankDist(rows); if (live(tok)) { const el = $('#rk-dist'); if (el) el.outerHTML = S.distHTML; } }).catch(() => {});
@@ -2403,14 +2416,15 @@ function rankDist(rows) {
 }
 function drawRankings(R) {
   const el = $('#rk'); if (!el) return;
-  const W = R[RK.win] || {};
+  const Z = RK.reg && R.reg && R.reg[RK.reg], src = Z || R;
+  const W = src[RK.win] || {};
   const card = (title, note, list, fmt) => {
     if (!list || !list.length) return '';
     return `<div class="card in"><div class="card-h"><h3>${esc(t(title))}</h3><small>${esc(note)}</small></div><div style="padding-bottom:8px">${list.map((x, i) =>
       `<a class="lrow" href="#j-${esc(x.id)}"><span class="i">${i + 1}</span>${avatar(x.n, x.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${pname([x.id, x.n])}</span>${rank(x.rk, 20)}</span><span class="sub">${esc(pl(x.gp, 'partido', 'partidos'))}</span></span>${fmt(x.v)}</a>`).join('')}</div></div>`;
   };
   const v = (x) => `<span class="v">${int(x)}</span>`;
-  const mmr = R.mmr || [];
+  const mmr = src.mmr || [];
   const mmrCard = mmr.length ? `<div class="card in"><div class="card-h"><h3>${esc(t('Top MMR'))}</h3><a href="#jugadores" data-allmmr>${esc(t('Ver todos'))}</a></div><div style="padding-bottom:8px">${mmr.map((p, i) =>
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${rank(p.rk, 28)}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span>${pname([p.id, p.n])}</span><span class="sub">${esc(p.rank || '')}</span></span><span class="v">${int(p.mmr)}</span></a>`).join('')}</div></div>` : '';
   const minGp = W.min || 1, mn = t('mín. {n} PJ', { n: minGp }), tot = t('total');
@@ -2426,7 +2440,8 @@ function drawRankings(R) {
     + card('Bloqueos', tot, W.bl, v)
     + card('% de victorias', mn, W.wp, (x) => `<span class="v">${pct(x)}</span>`)
     + card('Más partidos', t('jugados'), W.gp, v);
-  el.innerHTML = (html || `<div class="card empty">${esc(t('Todavía no hay datos para este periodo.'))}</div>`) + (S.distHTML || '<div id="rk-dist"></div>');
+  const zNote = Z ? `<p class="muted rk-zone">${esc(t('{z}: {n} jugadores. Cada uno cuenta en la región donde más partidos públicos ha jugado en los últimos 30 días.', { z: zoneName(RK.reg), n: int(Z.n) }))}</p>` : '';
+  el.innerHTML = zNote + (html || `<div class="card empty">${esc(t('Todavía no hay datos para este periodo.'))}</div>`) + (Z ? '' : S.distHTML || '<div id="rk-dist"></div>');
   const all = $('[data-allmmr]', el); if (all) all.addEventListener('click', (e) => { e.preventDefault(); PF.sort = 'mmr'; PF.dir = -1; PF.min = 1; PF.win = 'a'; PF.tier = ''; PF.q = ''; navTo('#jugadores'); });
 }
 
@@ -2645,15 +2660,24 @@ function drawEC(id) {
   };
   MAIN.innerHTML = `${head}${hero}
     ${withData.length ? `<h2 class="sec-h in">${esc(t('Torneos jugados'))}</h2><div class="ec-grid">${withData.map(tile).join('')}</div>` : ''}
+    ${ecOrgCard()}
     ${old.length ? `<section class="card in ec-old"><div class="card-h"><h3>${esc(t('Torneos anteriores'))}</h3><small>${esc(t('Sin partidos en SlapScore: se jugaron antes de que guardáramos sus partidos'))}</small></div>${old.map((x) => `<a class="ec-or" href="${esc(link(x))}" target="_blank" rel="noopener">${ecFmtTag(x) || '<span class="ec-fmt"></span>'}<span><b>${esc(x.n)}</b><small>${esc(x.d ? cap(DF_FULL.format(new Date(x.d))) : '')}</small></span>${ICON.ext}</a>`).join('')}</section>` : ''}`;
   bindEC(null);
 }
+// Para la organización y otras webs: la clasificación para incrustar (cloudflare/embed.js) y la imagen de cada torneo
+function ecOrgCard() {
+  const code = '<iframe src="https://slapscore.app/embed/eurocups" width="100%" height="520" style="border:0" title="EURO Cups · SlapScore"></iframe>';
+  return `<section class="card in ec-org"><div class="card-h"><h3>${esc(t('¿Organizas o retransmites torneos?'))}</h3></div><div class="card-b"><p class="muted">${esc(t('Pon en tu web la clasificación del último torneo con su mejor jugador, y el próximo torneo. Se actualiza sola. Y en cada torneo, «Compartir imagen» te da el gráfico para tus redes.'))}</p>
+    <div class="obs-url"><input class="input" readonly value="${esc(code)}" aria-label="${esc(t('Código para incrustar'))}"><button type="button" class="btn" data-copy="${esc(code)}" data-ec-embed>${esc(t('Copiar código'))}</button></div>
+    <p class="muted ec-org-n">${t('Con fondo claro, añade {a} al enlace.', { a: '<code>?theme=light</code>' })}</p></div></section>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-ec-embed]')) trackEvent('embed'); });
 function ecDetail(x) {
   const X = x.x, link = /^https:\/\/eurocups\.live\//.test(x.u || '') ? x.u : 'https://eurocups.live';
   const st = { upcoming: ['Próximo', 'soon'], active: ['En juego', 'live'], completed: ['Terminado', 'done'], cancelled: ['Cancelado', 'off'] }[x.st] || ['', ''];
   const top = `<button type="button" class="tbtn ec-back" data-eco="">${ICON.left || '‹'}${esc(t('Todos los torneos'))}</button>
     <section class="ec-band f${ecFmt(x)} in"><div><span class="ec-tt">${ecFmtTag(x)}${st[0] ? `<span class="pill ec-st ${st[1]}">${esc(t(st[0]))}</span>` : ''}</span><h1>${esc(x.n)}</h1><p>${esc(x.d ? `${cap(DF_FULL.format(new Date(x.d)))} · ${DF_TIME.format(new Date(x.d))}` : '')}</p></div>
-      <a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${esc(t('Ver en eurocups.live'))} ${ICON.ext}</a></section>`;
+      <span class="ec-band-a">${X && X.gm && X.gm.length ? `<button type="button" class="btn" data-ec-share>${ICON.share}${esc(t('Compartir imagen'))}</button>` : ''}<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${esc(t('Ver en eurocups.live'))} ${ICON.ext}</a></span></section>`;
   if (!X || !X.gm || !X.gm.length) return `${top}<div class="card empty in">${esc(x.st === 'upcoming' ? t('Los partidos aparecerán aquí en cuanto se jueguen.') : t('Aún no hay partidos de este torneo en SlapScore.'))}</div>`;
   const solo = X.mode === 'solo', w = X.sd[0], best = X.pl[0];
   const scorer = [...X.pl].sort((a, b) => b[6] - a[6])[0];
@@ -2697,6 +2721,8 @@ function ecBody(x) {
 function bindEC(x) {
   $$('[data-eco]', MAIN).forEach((b) => b.addEventListener('click', () => { const id = b.getAttribute('data-eco'); if (id) ecOpen(id); else ecList(); }));
   if (!x) return;
+  const sh = $('[data-ec-share]', MAIN);
+  if (sh) sh.addEventListener('click', () => shareImage('tournament', { T: x, label: x.d ? shortDate(x.d) : '' }, `slapscore-eurocups-${String(x.id).replace(/[^\w-]/g, '').slice(0, 40)}.png`));
   const body = $('#ec-body'), draw = () => { if (body) body.innerHTML = ecBody(x); };
   draw();
   $$('[data-ectab]', MAIN).forEach((b) => b.addEventListener('click', () => { EC.tab = b.getAttribute('data-ectab'); $$('[data-ectab]', MAIN).forEach((y) => y.setAttribute('aria-selected', String(y === b))); draw(); }));
@@ -2859,10 +2885,11 @@ function viewNews() {
     : f.action === 'tour' ? `<button type="button" class="tbtn nw-go" data-tour>${esc(t('Ver el tutorial'))}${ICON.right}</button>`
     : f.action === 'me' ? (ME ? `<a class="tbtn nw-go" href="#j-${esc(ME[0])}">${esc(t('Mi perfil'))}${ICON.right}</a>` : `<button type="button" class="tbtn nw-go" data-me-pick>${esc(t('Elegir mi perfil'))}${ICON.right}</button>`)
     : f.action === 'discord' ? `<a class="tbtn nw-go" href="${esc(discordUrl())}" target="_blank" rel="noopener" data-dc>${esc(t('Entrar al Discord'))}${ICON.right}</a>`
+    : f.action === 'bot' ? `<a class="tbtn nw-go" href="${esc(botUrl())}" target="_blank" rel="noopener" data-bot>${esc(t('Añadir el bot'))}${ICON.right}</a>`
     : f.action === 'support' ? (supportUrl() ? `<button type="button" class="tbtn nw-go" data-kofi-how>${esc(t('¿Cómo funciona?'))}${ICON.right}</button>` : '')
     : f.href ? `<a class="tbtn nw-go" href="${esc(f.href)}">${esc(t('Abrir'))}${ICON.right}</a>` : '');
   const tile = (f, big) => `<div class="nw-item${big ? ' big' : ''}"><span class="nw-ic">${ICON[f.icon] || ICON.info}</span><div class="nw-b"><h3>${esc(t(f.title))}${!big && isNew(f) ? ` <span class="pill nw-new">${esc(t('Nuevo'))}</span>` : ''}</h3><p>${esc(t(f.text))}</p>${go(f)}</div></div>`;
-  const FEATS = FEATURES.filter((f) => f.action !== 'discord' || discordUrl());
+  const FEATS = FEATURES.filter((f) => (f.action !== 'discord' || discordUrl()) && (f.action !== 'bot' || botUrl()));
   const recent = FEATS.filter(isNew).sort((a, b) => (b.nuevo > a.nuevo) - (b.nuevo < a.nuevo));
   const byDay = [...new Set(recent.map((f) => f.nuevo))];
   const latest = recent.length ? `<section class="card in nw-latest"><div class="card-h"><h2>${esc(t('Lo último'))}</h2></div>${byDay.map((d) => `<div class="nw-day"><span class="nw-d">${esc(DF_NEWS.format(new Date(d + 'T12:00:00Z')))}</span>${recent.filter((f) => f.nuevo === d).map((f) => tile(f, true)).join('')}</div>`).join('')}</section>` : '';

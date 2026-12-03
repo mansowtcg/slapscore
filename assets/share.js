@@ -326,3 +326,50 @@ export async function recapImage(o, X) {
   return cv;
 }
 
+
+// Torneo de EURO Cups (para la web y para que la organización lo publique en sus redes): los tres primeros de la
+// clasificación, el mejor jugador y el máximo goleador. o: { T (el torneo, con su x de eurocups.json), label }
+export async function tournamentImage(o, X) {
+  await loadFonts();
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const T = o.T, D = T.x, solo = D.mode === 'solo';
+  frame(c, X, o.label);
+  c.font = F(800, 28); c.fillStyle = '#5FD3E0'; c.textAlign = 'center';
+  c.fillText('EURO CUPS  ×  SLAPSCORE', W / 2, 196);
+  fit(c, String(T.n || '').toLocaleUpperCase(X.loc), W / 2, 282, W - 140, 800, 78, 'center', '#fff', true);
+  // podio
+  const top = (D.sd || []).slice(0, 3);
+  c.font = F(800, 30); c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(X.t(T.st === 'completed' ? 'Clasificación final' : 'Clasificación'), 60, 360);
+  top.forEach((r, i) => {
+    const y = 384 + i * 128;
+    c.fillStyle = i === 0 ? 'rgba(224,168,0,.16)' : 'rgba(255,255,255,.06)'; rr(c, 60, y, W - 120, 112, 24); c.fill();
+    c.fillStyle = MEDAL[i]; c.beginPath(); c.arc(116, y + 56, 30, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fff'; c.font = F(800, 32); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), 116, y + 58); c.textBaseline = 'alphabetic';
+    const names = solo ? r[0] : (r[2] || []).filter(Boolean).join(' · ') || r[0];
+    fit(c, names, 170, y + 54, W - 120 - 170 - 230, 800, 40);
+    c.font = F(600, 24); c.fillStyle = COL.muted; c.textAlign = 'left';
+    c.fillText(X.t('{w} victorias y {l} derrotas', { w: r[4], l: r[5] }) + ` · ${r[6]}-${r[7]}`, 170, y + 92);
+    c.font = F(800, 52, true); c.fillStyle = '#fff'; c.textAlign = 'right'; c.fillText(`${r[4]}-${r[5]}`, W - 96, y + 74);
+  });
+  // mejor jugador y máximo goleador
+  const best = (D.pl || [])[0], scorer = [...(D.pl || [])].sort((a, b) => b[6] - a[6] || b[5] - a[5])[0];
+  const box = (x, y, w, title, p, right) => {
+    c.fillStyle = 'rgba(255,255,255,.06)'; rr(c, x, y, w, 300, 28); c.fill();
+    c.font = F(800, 22); c.fillStyle = '#F5B700'; c.textAlign = 'left'; c.fillText(title.toLocaleUpperCase(X.loc), x + 32, y + 52);
+    avatar(c, p[1], p[0], x + 32, y + 82, 120);
+    fit(c, p[1], x + 32, y + 250, w - 64, 800, 42);
+    right(x + w - 32, y + 82);
+  };
+  const bw = (W - 120 - 24) / 2, by = 790;
+  if (best) box(60, by, bw, X.t('Mejor jugador'), best, (rx, ry) => {
+    badge(c, best[5], rx - 150, ry + 12, 150, 88, X.fmtR);
+    c.font = F(600, 22); c.fillStyle = COL.muted; c.textAlign = 'right'; c.fillText(X.t('nota media en {n} partidos', { n: best[3] }), rx, ry + 136);
+  });
+  if (scorer && scorer[6]) box(60 + bw + 24, by, bw, X.t('Máximo goleador'), scorer, (rx, ry) => {
+    c.font = F(800, 96, true); c.fillStyle = '#fff'; c.textAlign = 'right'; c.fillText(String(scorer[6]), rx, ry + 92);
+    c.font = F(600, 22); c.fillStyle = COL.muted; c.fillText(X.t('goles en {n} partidos', { n: scorer[3] }), rx, ry + 136);
+  });
+  c.font = F(600, 24); c.fillStyle = COL.muted; c.textAlign = 'center';
+  c.fillText(X.t('{n} partidos con las notas de SlapScore · eurocups.live', { n: X.int((D.gm || []).length) }), W / 2, 1160);
+  return cv;
+}

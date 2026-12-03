@@ -1,0 +1,24 @@
+# Bot de Discord: registra sus comandos (/player, /match, /totw, /daily) en Discord.
+# Se lanza a mano desde Actions y, solo, cuando cambian los comandos o el ID de la aplicación.
+# Necesita el secreto DISCORD_BOT_TOKEN (Discord Developer Portal → tu aplicación → Bot → Reset Token).
+name: Bot de Discord
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['cloudflare/bot-commands.js', 'config/settings.json']
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Registrar los comandos
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node crawler/discord-bot.js register

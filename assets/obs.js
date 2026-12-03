@@ -140,6 +140,18 @@ const chipsOf = (list, attr) => list.map((p) => `<span class="obs-chip"><span>${
 // Un jugador (o varios que rotan)
 // =====================================================================
 // init: { u, link } para abrirlo con lo que hay guardado en un enlace fijo
+// Comando !rating para el chat de Twitch: lo contesta el bot del canal leyendo /api/rating (cloudflare/worker.js).
+// Va con el ID del jugador (no cambia aunque se cambie el nombre); con un nombre detrás, sale el de otro jugador.
+function twitchBox(P) {
+  const { esc, t } = X, api = `https://slapscore.app/api/rating?player=${encodeURIComponent(P.id)}&q=`;
+  const cmds = [['Nightbot', `!addcom !rating $(urlfetch ${api}$(querystring))`], ['StreamElements', `!cmd add !rating \${customapi.${api}\${queryescape \${1:}}}`], [t('Otro bot (enlace)'), api.slice(0, -3)]];
+  return `<details class="obs-pick obs-tw"><summary><span>${esc(t('Comando !rating para el chat de Twitch'))}</span></summary><div class="obs-pk-b">
+    <p class="muted">${esc(t('Tus espectadores escriben !rating y el bot del chat contesta con el rango, el MMR y la nota de tus últimos 20 partidos. Con un nombre detrás (!rating nombre) sale el de otro jugador.'))}</p>
+    ${cmds.map(([b, c]) => `<div class="obs-tw-row"><b>${esc(b)}</b><code>${esc(c)}</code><button type="button" class="tbtn" data-copy="${esc(c)}" data-tw>${esc(t('Copiar'))}</button></div>`).join('')}
+    <p class="muted">${esc(t('Escribe el comando en el chat de tu canal con el bot ya añadido y listo.'))}</p></div></details>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-tw]') && X) X.trackEvent('twitch'); });
+
 export async function playerSheet(ctx, P, mode, init = null) {
   X = ctx;
   const { $, $$, esc, t, toast } = X;
@@ -184,7 +196,7 @@ export async function playerSheet(ctx, P, mode, init = null) {
         ${row(t('Fondo'), seg('th', [['dark', t('Oscuro')], ['light', t('Claro')], ['clear', t('Transparente')]]))}
         ${row(t('Mostrar'), `<div class="obs-chks">${chk('rk', t('Rango y MMR'))}${chk('st', t('Estadísticas'))}${chk('d', t('Fechas'))}</div>`)}
         ${row(t('Idioma'), `<select class="select" id="obs-l" aria-label="${esc(t('Idioma'))}">${X.LANGS.map(([k, n]) => `<option value="${k}"${k === o.l ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}`,
-    extra: X.floatOk() ? `<div class="obs-float" id="obs-floatbox"><span class="t"><b>${esc(t('¿Solo para ti?'))}</b> ${esc(t('Ábrelo en una ventana flotante que se queda encima del juego.'))}</span><button type="button" class="btn sm" id="obs-float">${X.ICON.float}${esc(t('Ventana flotante'))}</button></div>` : '',
+    extra: (X.floatOk() ? `<div class="obs-float" id="obs-floatbox"><span class="t"><b>${esc(t('¿Solo para ti?'))}</b> ${esc(t('Ábrelo en una ventana flotante que se queda encima del juego.'))}</span><button type="button" class="btn sm" id="obs-float">${X.ICON.float}${esc(t('Ventana flotante'))}</button></div>` : '') + twitchBox(P),
   }), 'obs-sheet');
   const href = () => (team.length ? O.ovHref({ kind: 'team', ids: [String(P.id), ...team.map((x) => x.id)], r, o }) : O.ovHref({ kind: 'player', pid: P.id, o }));
   const fix = fixBox(ovl, { group: 'p:' + P.id, href, label: () => P.n + (team.length ? ` +${team.length}` : ''), active: (init && init.link) || null, redraw: () => draw(),

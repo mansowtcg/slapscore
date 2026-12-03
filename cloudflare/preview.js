@@ -53,7 +53,7 @@ async function asset(env, path) {
   const r = await env.ASSETS.fetch(new Request(SITE + path));
   return r.ok ? r : null;
 }
-async function gzJSON(env, path) {
+export async function gzJSON(env, path) {
   const r = await asset(env, path); if (!r) return null;
   const buf = new Uint8Array(await r.arrayBuffer());
   if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
@@ -61,7 +61,7 @@ async function gzJSON(env, path) {
 }
 const inChunk = (c, hh) => c === 'all' || c === hh || (c.includes('-') && hh <= c.slice(0, 2) && hh >= c.slice(3, 5));
 
-async function rankImage(env, rk) {
+export async function rankImage(env, rk) {
   if (!rk) return null;
   const r = await asset(env, '/assets/ranks/index.json'); if (!r) return null;
   const idx = await r.json().catch(() => null);
@@ -89,7 +89,7 @@ export async function playerMeta(env, pid) {
   }
   const img = await rankImage(env, m.rk);
   return {
-    title: rank ? `${name} · ${rank}` : name,
+    title: rank ? `${name} · ${rank}` : name, seo: `${name} · Slapshot: Rebound stats${rank ? ` · ${rank}` : ''} — SlapScore`,
     desc: (bits.length ? bits.join(' · ') + '. ' : '') + 'Ratings, form and match history on SlapScore.',
     image: img, small: !!img, url: SITE + pathFor('j-' + pid, 'en'),
   };
@@ -117,7 +117,7 @@ export async function matchMeta(env, d, hh, id) {
 export function withMeta(html, m) {
   const t = escAttr(tidy(m.title, 200) + ' — SlapScore'), d = escAttr(tidy(m.desc, 600)), u = escAttr(m.url);
   const set = (attr, key, val) => { html = html.replace(new RegExp(`(<meta ${attr}="${key}" content=")[^"]*(")`), `$1${val}$2`); };
-  html = html.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`);
+  html = html.replace(/<title>[^<]*<\/title>/, `<title>${m.seo ? escAttr(tidy(m.seo, 200)) : t}</title>`);
   set('name', 'description', d);
   set('property', 'og:title', t); set('property', 'og:description', d); set('property', 'og:url', u);
   html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${u}$2`);

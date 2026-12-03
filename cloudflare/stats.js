@@ -94,7 +94,7 @@ export const BOT = /bot\b|bot\/|crawl|spider|slurp|headless|lighthouse|pagespeed
 
 // ---------- validación de lo que manda la web ----------
 const PAGES = new Set(['home', 'dia', 'partido', 'tabla', 'rankings', 'records', 'premios', 'resumen', 'juegos', 'racha', 'novedades', 'eusl', 'eurocups', 'notas', 'cmp', 'legal']);
-const EVENTS = new Set(['share', 'fav', 'install', 'feedback', 'push', 'tour', 'tourskip', 'obs', 'float', 'me', 'discord', 'giveaway', 'g-nota', 'g-hl', 'g-porra', 'promo', 'promo-games', 'promo-eurocups']);
+const EVENTS = new Set(['share', 'fav', 'install', 'feedback', 'push', 'tour', 'tourskip', 'obs', 'float', 'me', 'discord', 'giveaway', 'g-nota', 'g-hl', 'g-porra', 'promo', 'promo-games', 'promo-eurocups', 'twitch', 'bot', 'embed']);
 export function cleanHit(b, { ip, ua, cc }) {
   if (!b || typeof b !== 'object') return null;
   const k = Number(b.k);

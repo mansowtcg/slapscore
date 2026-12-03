@@ -22,6 +22,11 @@ import { checkHealth, getAlerts, putAlerts, okEmail, sendMail } from './alerts.j
 import { preview, playerExists } from './preview.js';
 import { webhook as kofiHook, admin as kofiAdmin } from './kofi.js';
 import { Push } from './push.js';
+import { interactions as discordBot } from './bot.js';
+import { embed } from './embed.js';
+import { findPlayers, profile, summary, ratingText, SITE } from './lookup.js';
+import { pathFor } from '../assets/routes.js';
+import { gzJSON } from './preview.js';
 export { Stats, Push };
 
 const TYPES = new Set(['idea', 'bug', 'other']);
@@ -331,6 +336,50 @@ async function overlayPage(request, env) {
   return new Response(request.method === 'HEAD' ? null : r.body, { status: 200, headers: h });
 }
 
+// ---------- comando de Twitch (/api/rating) ----------
+// Una línea de texto para los bots del chat (Nightbot, StreamElements, Fossabot...). El streamer pone su nombre en
+// «player» y, si alguien escribe otro nombre detrás del comando, va en «q». Ejemplo para Nightbot:
+//   !addcom !rating $(urlfetch https://slapscore.app/api/rating?player=mansow&q=$(querystring))
+const RATING_HELP = 'SlapScore: add ?player=<your name> to the link · slapscore.app';
+async function rating(request, env, ctx) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  const u = new URL(request.url);
+  const q = String(u.searchParams.get('q') || '').trim() || String(u.searchParams.get('player') || u.searchParams.get('p') || '').trim();
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(`${SITE}/api/rating?q=${encodeURIComponent(q.toLowerCase().slice(0, 60))}`);
+  if (cache) { const hit = await cache.match(key); if (hit) return hit; }
+  let text = RATING_HELP;
+  if (q) {
+    try {
+      const pid = /^\d{1,12}$/.test(q) && (await profile(env, q)) ? q : ((await findPlayers(env, q, 1))[0] || {}).id;
+      const P = pid ? await profile(env, pid) : null;
+      text = P ? ratingText(summary(P)) : `No SlapScore player found for "${q.slice(0, 40).replace(/[\u0000-\u001F]/g, '')}" · slapscore.app`;
+    } catch (e) { console.log('rating: ' + (e && e.message)); text = 'SlapScore is busy, try again in a minute · slapscore.app'; }
+  }
+  const res = new Response(request.method === 'HEAD' ? null : text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=60', 'access-control-allow-origin': '*', 'x-robots-tag': 'noindex' } });
+  if (cache && q) { const put = cache.put(key, res.clone()).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
+  return res;
+}
+
+// ---------- buscadores: robots.txt y sitemap.xml ----------
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n\nSitemap: ${SITE}/sitemap.xml\n`;
+// Secciones de la web y los jugadores con al menos 5 partidos en SlapScore (cada página enlaza sus otros idiomas)
+const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'eurocups', 'eusl', 'notas', 'novedades'];
+async function sitemap(request, env, ctx) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(`${SITE}/sitemap.xml`);
+  if (cache) { const hit = await cache.match(key); if (hit) return hit; }
+  const loc = (p) => `<url><loc>${SITE}${p}</loc></url>`;
+  const urls = SITEMAP_PAGES.map((k) => loc(k ? pathFor(k, 'en') : '/'));
+  try {
+    const list = await gzJSON(env, '/data/search.json.gz');
+    if (Array.isArray(list)) for (const x of list.filter((x) => Array.isArray(x) && /^\d{1,12}$/.test(String(x[0])) && (x[4] || 0) >= 5).sort((a, b) => (b[4] || 0) - (a[4] || 0)).slice(0, 40000)) urls.push(loc(`/player/${x[0]}`));
+  } catch (e) { console.log('sitemap: ' + (e && e.message)); }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`;
+  const res = new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+  if (cache) { const put = cache.put(key, res.clone()).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
+  return res;
+}
+
 export default {
   async fetch(request, env, ctx) {
     let path = '';
@@ -341,6 +390,11 @@ export default {
     if (path === '/api/alerts' || path === '/api/alerts/test') return alerts(request, env, path);
     if (path === '/api/kofi' || path.startsWith('/api/kofi/')) return kofi(request, env, path);
     if (path.startsWith('/api/push/')) return push(request, env, path);
+    if (path === '/api/rating') return rating(request, env, ctx);
+    if (path === '/api/discord') return discordBot(request, env);
+    if (path === '/embed/eurocups' || path.startsWith('/embed/eurocups/')) return embed(request, env, path);
+    if (path === '/robots.txt') return new Response(ROBOTS, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+    if (path === '/sitemap.xml') return sitemap(request, env, ctx);
     // Overlay para OBS (/overlay/<id>): una página aparte, ligera, sin la web alrededor (overlay.html)
     if ((request.method === 'GET' || request.method === 'HEAD') && OV_PAGE.test(path)) return overlayPage(request, env);
     if (path === '/api/ov' || path.startsWith('/api/ov/')) return ovLinks(request, env, path);

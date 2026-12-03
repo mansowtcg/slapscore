@@ -100,6 +100,7 @@ export async function mount(root, ctx) {
       <div class="card in"><div class="card-h"><h3>Estado del robot</h3><span id="wf-pill"></span></div><div class="card-b" id="wf"><div class="sk" style="height:90px"></div></div></div>
       <div class="card in"><div class="card-h"><h3>Avisos por email</h3><small>si la web deja de actualizarse</small></div><div class="card-b" id="alerts"><div class="sk" style="height:60px"></div></div></div>
       <div class="card in"><div class="card-h"><h3>Redes sociales</h3><small>equipo de la semana y jugador del mes</small></div><div id="social"><div class="card-b"><div class="sk" style="height:90px"></div></div></div></div>
+      <div class="card in"><div class="card-h"><h3>Post de la semana</h3><small>para Reddit, Steam o el Discord de una liga</small></div><div class="card-b" id="weekpost"><div class="sk" style="height:90px"></div></div></div>
       <div class="card in"><div class="card-h"><h3>Últimas pasadas</h3><a href="https://github.com/${esc(REPO)}/actions" target="_blank" rel="noopener">Ver en GitHub</a></div><div class="runs" id="runs"><div class="card-b"><div class="sk" style="height:120px"></div></div></div></div>
     </div>
     <div class="col">
@@ -136,7 +137,7 @@ export async function mount(root, ctx) {
   $$('[data-min]', root).forEach((b) => b.addEventListener('click', () => { minutes = Number(b.getAttribute('data-min')); $$('[data-min]', root).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
   $('#go-now').addEventListener('click', () => bringNow(minutes));
   drawProgress(null);
-  loadWorkflow(); loadRuns(); drawRanks(); loadInbox(); loadAlerts(); loadKofi(); loadSocial();
+  loadWorkflow(); loadRuns(); drawRanks(); loadInbox(); loadAlerts(); loadKofi(); loadSocial(); loadWeekPost();
   $('#inbox-reload').addEventListener('click', () => loadInbox());
   try { const st = await readSettings(); X.applySettings(st.data); drawSeeds(st.data); drawWeights(st.data); drawHidden(st.data); drawHidPlayers(st.data); drawSups(st.data); drawAdjust(st.data); drawExtra(st.data); }
   catch (e) { for (const id of ['seeds', 'hidden', 'hidplayers', 'sups', 'extra']) { const el = $('#' + id); if (el) el.innerHTML = `<div class="card-b err">${X.esc(e.message)}</div>`; } const w = $('#weights'); if (w) w.innerHTML = `<p class="err">${X.esc(e.message)}</p>`; if (e.status === 401) { setToken(null); X.renderChrome(); } }
@@ -202,6 +203,26 @@ async function loadAlerts() {
 }
 
 // ---------- redes sociales ----------
+// Post de la semana: el equipo de la semana en texto, listo para pegar (Markdown para Reddit y Discord; BBCode para las
+// discusiones de Steam). Sale de data/awards.json (la última semana cerrada). Se publica a mano: los foros no quieren robots.
+async function loadWeekPost() {
+  const el = $('#weekpost'); if (!el) return;
+  const { esc } = X;
+  let A = null; try { A = await X.getJSON('data/awards.json', Date.now()); } catch {}
+  const W = A && A.week && A.week.last;
+  if (!W || !Array.isArray(W.list) || !W.list.length) { el.innerHTML = '<p class="muted" style="margin:0">Todavía no hay equipo de la semana.</p>'; return; }
+  const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const title = `SlapScore Team of the Week · ${day(W.f)} – ${day(W.t)}`, L = W.list.slice(0, 6), url = 'https://slapscore.app/awards';
+  const note = `Best average rating in public Slapshot: Rebound matches (min. ${A.minW || 20} games). Every player gets a rating from 3 to 10 in every match.`;
+  const cols = ['#', 'Player', 'Rating', 'Games', 'Wins', 'Goals', 'Assists', 'MVP'];
+  const row = (x, i) => [i + 1, x.n, Number(x.rt).toFixed(2), x.gp, x.w, x.g, x.as, x.mvp];
+  const mdEsc = (v) => String(v).replace(/([\\*_~`|>\[\]#])/g, '\\$1');
+  const md = `**${title}**\n\n${note}\n\n| ${cols.join(' | ')} |\n|${cols.map(() => '---').join('|')}|\n${L.map((x, i) => `| ${row(x, i).map(mdEsc).join(' | ')} |`).join('\n')}\n\nFull stats, the team on the rink and every match: ${url}`;
+  const bb = `[b]${title}[/b]\n\n${note}\n\n[table]\n[tr]${cols.map((c) => `[th]${c}[/th]`).join('')}[/tr]\n${L.map((x, i) => `[tr]${row(x, i).map((v) => `[td]${String(v).replace(/[[\]]/g, '')}[/td]`).join('')}[/tr]`).join('\n')}\n[/table]\n\nFull stats, the team on the rink and every match: [url=${url}]slapscore.app/awards[/url]`;
+  const box = (label, txt, where) => `<div class="wp-box"><div class="wp-h"><b>${label}</b><small class="muted">${where}</small><button type="button" class="btn sm" data-copy="${esc(txt)}">Copiar</button></div><textarea class="input" readonly rows="6">${esc(txt)}</textarea></div>`;
+  el.innerHTML = `<p class="muted" style="margin-top:0">Semana del ${esc(day(W.f))} al ${esc(day(W.t))}. Va en inglés para llegar a más gente; la imagen del equipo está en <a href="https://slapscore.app/data/social/totw-${esc(W.f)}.jpg" target="_blank" rel="noopener">data/social</a>.</p>
+    ${box('Markdown', md, 'Reddit y Discord')}${box('BBCode', bb, 'Discusiones de Steam')}`;
+}
 // Lo que publica el robot (crawler/social.js) y el kit para TikTok. El estado es público: data/social/status.json.
 const NET_NAME = { x: 'X (Twitter)', ig: 'Instagram', kit: 'TikTok' };
 const KIND_NAME = { totw: 'Equipo de la semana', month: 'Jugador del mes', news: 'Novedades' };
