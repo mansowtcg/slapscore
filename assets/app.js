@@ -394,6 +394,8 @@ $('#btn-theme').addEventListener('click', () => {
 
 // ---------- hoja (modal) ----------
 let sheetPrevFocus = null;
+// Recuadro «¿de dónde sale?» abierto en la ficha de nota (ver whyBind)
+const WHY = { items: [], row: null, pin: false, ptype: '' };
 function openSheet(html, cls = '') {
   sheetPrevFocus = document.activeElement;
   $('#sheet-root').innerHTML = `<div class="ovl" id="ovl"><div class="sheet ${cls}" role="dialog" aria-modal="true" aria-labelledby="sheet-title">${html}</div></div>`;
@@ -404,6 +406,7 @@ function openSheet(html, cls = '') {
   return ovl;
 }
 function closeSheet(instant) {
+  whyHide();
   const ovl = $('#ovl'); if (!ovl) return;
   const gone = () => { ovl.remove(); if (!$('#ovl')) document.documentElement.classList.remove('sheet-open'); };
   if (instant || REDUCED.matches) { gone(); return; }
@@ -1688,7 +1691,7 @@ function boxScore(m) {
     const ps = m.players.map((p, i) => [p, i]).filter(([p]) => p.team === tm).sort((a, b) => b[0].rating - a[0].rating);
     return `<div class="bx-team"><div class="bx-h">${crest(tm, 22)}<b>${esc(teamName(tm))}</b><span class="sc">${m.score[tm]}</span>${m.winner === tm ? `<span class="pill live">${esc(t('Ganador'))}</span>` : ''}<span class="avg">${esc(t('Nota media'))} ${badge(avg(m, tm))}</span></div>
       <div class="tscroll"><table class="tbl bx"><thead><tr><th>${esc(t('Jugador'))}</th>${cols.map(([, s, l]) => `<th title="${esc(t(l))}">${esc(t(s))}</th>`).join('')}</tr></thead><tbody>
-      ${ps.map(([p, i]) => `<tr><td><button type="button" class="linkish" data-perf="${i}">${avatar(p.name, p.pid, 'sm')}<span class="nm">${pname([p.pid, p.name])}</span>${rank(p.rk, 20, { approx: p.rkApprox })}${i === m.mvp ? '<span class="mvp-tag">MVP</span>' : ''}</button></td>${cols.map(([k]) => k === 'rating' ? `<td>${badge(p.rating)}</td>`
+      ${ps.map(([p, i]) => `<tr><td><button type="button" class="linkish" data-perf="${i}">${avatar(p.name, p.pid, 'sm')}<span class="nm">${pname([p.pid, p.name])}</span>${rank(p.rk, 20, { approx: p.rkApprox })}${i === m.mvp ? '<span class="mvp-tag">MVP</span>' : ''}</button></td>${cols.map(([k]) => k === 'rating' ? `<td><button type="button" class="bx-rt" data-perf="${i}" title="${esc(t('Cómo sale la nota'))}" aria-label="${esc(t('Cómo sale la nota'))}: ${esc(p.name)}">${badge(p.rating)}</button></td>`
         : `<td class="${best[k] && (p.st[k] || 0) === best[k] ? 'best' : ''}">${cell(k, p.st[k])}</td>`).join('')}</tr>`).join('')}
       <tr class="tot"><td>${esc(t('Total'))}</td>${cols.map(([k]) => k === 'rating' ? '<td></td>' : `<td>${cell(k, m.tot[tm][k])}</td>`).join('')}</tr></tbody></table></div></div>`;
   };
@@ -1747,19 +1750,189 @@ function openPerf(m, p) {
   const res = p.res === 'W' ? t('Victoria') : p.res === 'L' ? t('Derrota') : t('Empate');
   const px = m.isPeriod != null ? m.per[m.isPeriod] : null;
   const fmtN = (n) => (typeof n === 'number' && !Number.isInteger(n) ? dec(n) : n);
+  // «¿de dónde sale?» de cada línea: su texto va en tips y la línea lleva data-why con su número
+  const tips = [];
+  const why = (html, label) => { tips.push(html); return { i: tips.length - 1, a: ` data-why="${tips.length - 1}"`, b: `<button type="button" class="why" aria-label="${esc(t('¿De dónde sale? {x}', { x: label }))}" aria-expanded="false">${ICON.info}</button>` }; };
+  const cx = { m, p, k: p.k || 1, period: px != null };
+  const hasBd = !m.archived && !(m.per && m.isPeriod == null && p.perR);
   // partido entero con periodos: la nota es la media de sus periodos
-  const perBlock = m.per && m.isPeriod == null && p.perR ? `<div class="bd"><h3>${esc(t('Nota por periodo'))}</h3>
+  const iAvg = m.per && m.isPeriod == null && p.perR ? why(whyAvg(m, p), t('Nota del partido (media)')) : null;
+  const perBlock = iAvg ? `<div class="bd"><h3>${esc(t('Nota por periodo'))}</h3>
       ${m.per.map((x, j) => `<div class="bd-row"><span>${esc(perLabel(x))}</span><span></span>${p.perR[j] == null ? `<span class="muted">${esc(t('No jugó'))}</span>` : badge(p.perR[j])}</div>`).join('')}
-      <div class="bd-row tot"><span>${esc(t('Nota del partido (media)'))}</span><span></span><b>${fmtR(p.rating)}</b></div>
+      <div class="bd-row tot"${iAvg.a}><span>${esc(t('Nota del partido (media)'))}${iAvg.b}</span><span></span><b>${fmtR(p.rating)}</b></div>
       <p class="muted" style="margin:10px 0 0;font-size:12.5px">${esc(t('La nota del partido es la media de las notas de cada periodo que jugó. Elige un periodo arriba para ver cómo sale cada una.'))}</p>${adjLabel(p.pid) ? `<p class="muted" style="margin:6px 0 0;font-size:12.5px">${esc(adjLabel(p.pid))}</p>` : ''}</div>` : '';
-  openSheet(`<div class="sheet-h">${avatar(p.name, p.pid, 'md')}<div style="min-width:0"><div class="nm" id="sheet-title"><span>${esc(p.name)}</span>${rank(p.rk, 22, { approx: p.rkApprox })}</div>
-      <small>${crest(p.team, 16)}${esc(teamName(p.team))}${px ? ` · ${esc(perLabel(px))}` : ''} · <span class="res ${p.res}">${resLetter(p.res)}</span> ${esc(res)} ${m.score.home}-${m.score.away}${m.players[m.mvp] === p ? ' · <span class="mvp-tag">MVP</span>' : ''}</small></div>${badge(p.rating, 'xl')}</div>
+  const iBase = hasBd ? why(whyBase(), t('Nota de partida')) : null;
+  const rows = hasBd ? p.parts.map((x) => { const w = why(whyPart(x, cx), t(x.label)); return `<div class="bd-row"${w.a}><span>${esc(t(x.label))}${x.n !== '' && x.n != null ? ` <span class="muted">(${esc(fmtN(x.n))})</span>` : ''}${w.b}</span><span class="bar"><i class="${x.c >= 0 ? 'pos' : 'neg'}" style="width:${Math.round(Math.abs(x.c) / maxAbs * 50)}%"></i></span><b class="${x.c >= 0 ? 'pos' : 'neg'}">${x.c >= 0 ? '+' : '−'}${dec(Math.abs(x.c), 2)}</b></div>`; }).join('') : '';
+  const iTot = hasBd ? why(whyTotal(p), t('Nota final')) : null;
+  // la ⓘ de la nota grande explica la nota final (o la media de los periodos)
+  const iTop = iAvg || iTot ? why(tips[(iAvg || iTot).i], t('Nota')) : null;
+  const ovl = openSheet(`<div class="sheet-h">${avatar(p.name, p.pid, 'md')}<div style="min-width:0"><div class="nm" id="sheet-title"><span>${esc(p.name)}</span>${rank(p.rk, 22, { approx: p.rkApprox })}</div>
+      <small>${crest(p.team, 16)}${esc(teamName(p.team))}${px ? ` · ${esc(perLabel(px))}` : ''} · <span class="res ${p.res}">${resLetter(p.res)}</span> ${esc(res)} ${m.score.home}-${m.score.away}${m.players[m.mvp] === p ? ' · <span class="mvp-tag">MVP</span>' : ''}</small></div>${iTop ? `<span class="why-badge"${iTop.a}>${badge(p.rating, 'xl')}${iTop.b}</span>` : badge(p.rating, 'xl')}</div>
     <div class="sgrid">${(keys.length ? keys : ['goals']).map((k) => `<div><b>${k === 'possession_time_sec' ? C.fmtPoss(p.st[k]) : int(p.st[k])}</b><span>${esc(statName(k))}</span></div>`).join('')}</div>
-    ${perBlock || (m.archived ? `<div class="bd"><p class="muted" style="margin:0">${esc(t('El desglose de la nota no está disponible en los partidos archivados.'))}</p></div>` : `<div class="bd"><h3>${esc(t('Cómo sale la nota'))}</h3>${p.k > 1 ? `<p class="muted" style="margin:0 0 8px;font-size:12.5px">${esc(t('Este tramo junta {n} periodos: la nota sale de la media por periodo.', { n: p.k }))}</p>` : ''}<div class="bd-row"><span>${esc(t('Nota de partida'))}</span><span></span><b>${fmtR(S.W.base)}</b></div>
-      ${p.parts.map((x) => `<div class="bd-row"><span>${esc(t(x.label))}${x.n !== '' && x.n != null ? ` <span class="muted">(${esc(fmtN(x.n))})</span>` : ''}</span><span class="bar"><i class="${x.c >= 0 ? 'pos' : 'neg'}" style="width:${Math.round(Math.abs(x.c) / maxAbs * 50)}%"></i></span><b class="${x.c >= 0 ? 'pos' : 'neg'}">${x.c >= 0 ? '+' : '−'}${dec(Math.abs(x.c), 2)}</b></div>`).join('')}
-      <div class="bd-row tot"><span>${esc(t('Nota final'))}</span><span></span><b>${fmtR(p.rating)}</b></div></div>`)}
+    ${perBlock || (m.archived ? `<div class="bd"><p class="muted" style="margin:0">${esc(t('El desglose de la nota no está disponible en los partidos archivados.'))}</p></div>` : `<div class="bd"><h3>${esc(t('Cómo sale la nota'))}</h3>${p.k > 1 ? `<p class="muted" style="margin:0 0 8px;font-size:12.5px">${esc(t('Este tramo junta {n} periodos: la nota sale de la media por periodo.', { n: p.k }))}</p>` : ''}<div class="bd-row"${iBase.a}><span>${esc(t('Nota de partida'))}${iBase.b}</span><span></span><b>${fmtR(S.W.base)}</b></div>
+      ${rows}
+      <div class="bd-row tot"${iTot.a}><span>${esc(t('Nota final'))}${iTot.b}</span><span></span><b>${fmtR(p.rating)}</b></div>${whyHint()}</div>`)}
     <div class="sheet-f"><button class="btn" type="button" data-close>${esc(t('Cerrar'))}</button><a class="btn primary" href="#j-${esc(p.pid)}">${esc(t('Ver perfil'))}</a></div>`);
+  whyBind(ovl, tips);
 }
+
+// ---------- «¿De dónde sale?»: la explicación de cada línea del desglose de la nota ----------
+// En la ficha de un jugador en un partido, cada línea del desglose (y la nota grande) lleva una ⓘ. Al pasar el ratón
+// por la línea, tocarla o llegar a la ⓘ con el teclado sale un recuadro con la cuenta, el peso que se usa y el dato del
+// JSON de slapshot.gg del que sale. Los pesos y los datos los deja rate() (core.js) en cada línea.
+const NFW = new Intl.NumberFormat(LOC, { minimumFractionDigits: 2, maximumFractionDigits: 3 });   // pesos: 0,55 · 0,035 · 0,006
+const NFX = new Intl.NumberFormat(LOC, { minimumFractionDigits: 1, maximumFractionDigits: 3 });   // ×0,8
+const wNum = (w) => NFW.format(Math.abs(w));
+const sgnB = (x) => `<b class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'}${dec(Math.abs(x), 2)}</b>`;
+const numN = (n) => (Number.isInteger(n) ? int(n) : dec(n, 2));
+const NF3 = new Intl.NumberFormat(LOC, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const WHY_DESC = {
+  goals: 'Cada gol suma {w}.',
+  gwg: 'Extra por marcar el gol que decide el partido, además de lo que ya suma como gol.',
+  pa: 'Asistencia primaria (el último pase antes del gol): cada una suma {w}.',
+  sa: 'Asistencia secundaria (el pase anterior a la primaria): cada una suma {w}.',
+  assists: 'En este partido slapshot.gg no separa las asistencias primarias de las secundarias, así que cada una suma {w}.',
+  shots: 'Cada tiro suma {w}.',
+  saves: 'Cada parada suma {w}.',
+  passes: 'Cada pase suma {w}.',
+  blocks: 'Cada bloqueo suma {w}.',
+  takeaways: 'Cada disco robado suma {w}.',
+  turnovers: 'Cada disco perdido resta {w}.',
+  fw: 'Cada faceoff ganado suma {w}.',
+  fl: 'Cada faceoff perdido resta {w}.',
+  post: 'Cada tiro al poste suma {w}: casi fue gol.',
+  ga: 'Resta {w} por cada gol que encaja su equipo mientras juega, porque en Slapshot defienden todos.',
+};
+// Recuadro: título, la cuenta, por qué y los datos de los que sale
+function whyBox(title, formula, text, data, note) {
+  return `<div class="wt">${esc(title)}</div>${formula ? `<div class="wf">${formula}</div>` : ''}${text ? `<p class="wx">${esc(text)}</p>` : ''}${data && data.length ? `<div class="wd"><span>${esc(note || t('Datos de slapshot.gg'))}</span>${data.map((d) => `<div>${d}</div>`).join('')}</div>` : ''}`;
+}
+// Dato del JSON de slapshot.gg: «goals = 2»; en un tramo que junta k periodos, el total y lo que toca por periodo
+function whyDatum(src, n, cx) {
+  const v = cx.k > 1 ? `${numN(n * cx.k)} ÷ ${t('{n} periodos', { n: cx.k })} = ${numN(n)}` : numN(n);
+  return `<code>${esc(src)}</code> = ${v}`;
+}
+const whySrcNote = (cx) => (cx.period ? t('Datos de slapshot.gg en este periodo') : t('Datos de slapshot.gg'));
+function whyPart(x, cx) {
+  const title = t(x.label), note = whySrcNote(cx);
+  const gf = cx.m.score[cx.p.team], gc = cx.m.score[cx.p.team === 'home' ? 'away' : 'home'];
+  switch (x.key) {
+    case 'poss': {
+      const full = x.sec * x.w, capped = full > x.cap + 1e-9;
+      return whyBox(title, `${int(x.sec)} s × ${wNum(x.w)} = ${capped ? dec(full, 2) + ` → ${esc(t('máximo'))} ` : ''}${sgnB(x.c)}`,
+        t('Suma {w} por cada segundo con el disco, hasta un máximo de {c}.', { w: wNum(x.w), c: dec(x.cap, 2) }), [whyDatum(x.src, x.sec, cx) + ' s'], note);
+    }
+    case 'fmt1': case 'fmt2':
+      return whyBox(title, `${x.acts < 0 ? `(−${dec(-x.acts, 2)})` : dec(x.acts, 2)} × (${NFX.format(x.w)} − 1) = ${sgnB(x.c)}`,
+        t('En {f} cada jugador toca más el disco, así que lo que suman sus acciones cuenta ×{x} para que las notas se puedan comparar con las de 3v3.', { f: `${x.size}v${x.size}`, x: NFX.format(x.w) }),
+        [`${esc(t('Jugadores en su equipo'))}: ${int(x.size)}`, `${esc(t('Lo que suman sus acciones (las líneas de arriba)'))}: ${x.acts < 0 ? '−' : '+'}${dec(Math.abs(x.acts), 2)}`], t('Datos del partido'));
+    case 'win': case 'loss':
+      return whyBox(title, sgnB(x.c), x.key === 'win' ? t('Suma fija por ganar el partido.') : t('Resta fija por perder el partido.'),
+        [`${esc(t('Marcador (su equipo primero)'))}: ${int(gf)}-${int(gc)}`], note);
+    case 'scale': {
+      const hi = x.c < 0, a = dec(hi ? 8.5 : 4.5), b = dec(1.5);
+      return whyBox(title, `${NF3.format(x.raw)} → ${NF3.format(x.fin)} = <b class="${x.c >= 0 ? 'pos' : 'neg'}">${x.c >= 0 ? '+' : '−'}${NF3.format(Math.abs(x.c))}</b>`,
+        hi ? t('Por encima de 8,5 la escala se comprime, para que un 10 sea solo para partidos excepcionales.') : t('Por debajo de 4,5 la escala se comprime, para que un 3 sea solo para partidos muy malos.'),
+        [`${esc(t('Suma sin ajustar (nota de partida y líneas de arriba)'))}: ${NF3.format(x.raw)}`, `<span class="wfx">${hi ? `${a} + ${b} × (1 − e<sup>−(${NF3.format(x.raw)} − ${a}) / ${b}</sup>)` : `${a} − ${b} × (1 − e<sup>−(${a} − ${NF3.format(x.raw)}) / ${b}</sup>)`} = ${NF3.format(x.fin)}</span>`], t('Fórmula'));
+    }
+    case 'adj':
+      return whyBox(title, `${fmtR(x.before)} ${x.w < 0 ? '−' : '+'} ${NFX.format(Math.abs(x.w))} = ${fmtR(x.before + x.c)}`,
+        t('Ajuste puesto a mano por SlapScore a este jugador: se suma a su nota en cada partido.'));
+    case 'ga':
+      return whyBox(title, `${numN(x.n)} × ${x.w < 0 ? '−' : ''}${wNum(x.w)} = ${sgnB(x.c)}`, t(WHY_DESC.ga, { w: wNum(x.w) }),
+        x.src === 'conceded_goals' ? [whyDatum('conceded_goals', x.n, cx)] : [`${esc(t('Goles del rival'))}: ${numN(x.n)}`, esc(t('slapshot.gg no da conceded_goals de este jugador, así que se usan los goles del rival.'))], note);
+    default:
+      if (!x.key || x.w == null) return whyBox(title, sgnB(x.c));
+      return whyBox(title, `${numN(x.n)} × ${x.w < 0 ? '−' : ''}${wNum(x.w)} = ${sgnB(x.c)}`, WHY_DESC[x.key] ? t(WHY_DESC[x.key], { w: wNum(x.w) }) : '', [whyDatum(x.src, x.n, cx)], note);
+  }
+}
+function whyBase() {
+  return whyBox(t('Nota de partida'), `<b>${dec(S.W.base)}</b>`, t('Todos empiezan cada partido con {b}. Desde ahí cada línea suma o resta.', { b: dec(S.W.base) }));
+}
+// Con dos decimales, 8,649 sale 8,65 y su redondeo a 8,6 parecería un error: en esos casos, tres decimales
+const decR = (x) => (Math.abs(Math.round(x * 100)) % 10 === 5 ? NF3 : NF2).format(x);
+function whyTotal(p) {
+  const lines = p.parts.reduce((a, x) => a + x.c, 0), sum = S.W.base + lines, nf = (x) => (decR(sum).length > dec(sum, 2).length ? NF3 : NF2).format(x);
+  return whyBox(t('Nota final'), `${dec(S.W.base)} ${lines < 0 ? '−' : '+'} ${nf(Math.abs(lines))} = ${nf(sum)} → <b>${fmtR(p.rating)}</b>`,
+    t('La nota de partida más todas las líneas, redondeada a un decimal. Nunca baja de 3 ni pasa de 10.'),
+    [esc(t('Las cifras de cada línea salen del JSON del partido en slapshot.gg (pestaña JSON).'))], t('Datos'));
+}
+// Partido con periodos: media de las notas de los periodos que jugó (un tramo que junta k periodos cuenta k veces)
+function whyAvg(m, p) {
+  const i = m.players.indexOf(p), ks = [];
+  m.per.forEach((x, j) => { if (p.perR[j] != null) ks.push([p.perR[j], (x.rows[i] && x.rows[i].k) || 1]); });
+  const n = ks.reduce((a, [, k]) => a + k, 0), s = ks.reduce((a, [r, k]) => a + r * k, 0);
+  const f = ks.length ? `(${ks.map(([r, k]) => fmtR(r) + (k > 1 ? ` × ${k}` : '')).join(' + ')}) / ${n} = ${decR(s / n)} → <b>${fmtR(p.rating)}</b>` : `<b>${fmtR(p.rating)}</b>`;
+  return whyBox(t('Nota del partido (media)'), f, t('La media de las notas de los periodos que jugó. Elige un periodo arriba para ver de dónde sale cada una.'));
+}
+function whyHint() {
+  const hover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  return `<p class="why-hint">${ICON.info}<span>${esc(hover ? t('Pasa el ratón por cada línea para ver de dónde sale.') : t('Toca cada línea para ver de dónde sale.'))} <a href="#notas" data-close>${esc(t('Todos los pesos'))}</a></span></p>`;
+}
+function whyHide() {
+  const tip = $('#why-tip'); if (tip) tip.remove();
+  if (WHY.row) { WHY.row.classList.remove('why-on'); const b = $('.why', WHY.row); if (b) { b.setAttribute('aria-expanded', 'false'); b.removeAttribute('aria-describedby'); } }
+  WHY.row = null; WHY.pin = false;
+}
+function whyShow(row, pin) {
+  const i = row.getAttribute('data-why'), html = WHY.items[Number(i)]; if (html == null) return;
+  if (WHY.row !== row) whyHide();
+  WHY.row = row; WHY.pin = !!pin;
+  let tip = $('#why-tip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'why-tip'; tip.className = 'why-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
+  if (tip.dataset.i !== i) { tip.innerHTML = html; tip.dataset.i = i; }
+  tip.classList.toggle('pin', WHY.pin);
+  row.classList.add('why-on');
+  const b = $('.why', row); if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-describedby', 'why-tip'); }
+  whyPlace();
+}
+// Debajo de la línea (o encima si no cabe), con la flecha apuntando a su ⓘ
+function whyPlace() {
+  const tip = $('#why-tip'), row = WHY.row; if (!tip || !row) return;
+  const a = row.getBoundingClientRect(), bt = $('.why', row), br = (bt || row).getBoundingClientRect();
+  const vw = document.documentElement.clientWidth, vh = innerHeight, w = Math.min(340, vw - 24);
+  tip.style.width = w + 'px';
+  const left = Math.max(12, Math.min(row.classList.contains('why-badge') ? a.right - w : a.left, vw - w - 12));
+  tip.style.left = left + 'px';
+  tip.style.setProperty('--ax', Math.max(14, Math.min(w - 14, br.left + br.width / 2 - left)) + 'px');
+  const h = tip.offsetHeight;
+  let top = a.bottom + 8, up = false;
+  if (top + h > vh - 12 && a.top - 8 - h >= 12) { top = a.top - 8 - h; up = true; }
+  tip.style.top = Math.max(12, Math.min(top, vh - h - 12)) + 'px';
+  tip.classList.toggle('up', up);
+}
+// Ratón: al pasar por la línea sale y al irse se va (un clic lo deja fijo). Dedo: tocar la línea lo abre y lo cierra.
+// Teclado: sale al llegar a la ⓘ; Intro lo deja fijo. Se cierra tocando fuera, con Esc, al moverse la hoja o al cerrarla.
+function whyBind(ovl, items) {
+  whyHide(); WHY.items = items;
+  ovl.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse' || WHY.pin) return; const r = e.target.closest('[data-why]'); if (r && r !== WHY.row) whyShow(r); });
+  ovl.addEventListener('pointerout', (e) => { if (e.pointerType !== 'mouse' || WHY.pin || !WHY.row) return; const r = e.target.closest('[data-why]'); if (r === WHY.row && !r.contains(e.relatedTarget)) whyHide(); });
+  ovl.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-why]'); if (!r || e.target.closest('a')) return;
+    if (WHY.ptype === 'mouse') { if (WHY.row === r) { WHY.pin = !WHY.pin; const tp = $('#why-tip'); if (tp) tp.classList.toggle('pin', WHY.pin); } else whyShow(r, true); return; }
+    if (WHY.row === r && WHY.pin) whyHide(); else whyShow(r, true);
+  });
+  ovl.addEventListener('focusin', (e) => { const b = e.target.closest('.why'); if (b && !WHY.ptype && !WHY.pin) whyShow(b.closest('[data-why]')); });
+  ovl.addEventListener('focusout', (e) => { const b = e.target.closest('.why'); if (b && !WHY.ptype && !WHY.pin && WHY.row === b.closest('[data-why]')) whyHide(); });
+  // al moverse la hoja el recuadro sigue a su línea; si la línea queda tapada o fuera de la vista, se cierra
+  const sh = $('.sheet', ovl);
+  if (sh) sh.addEventListener('scroll', () => {
+    if (!WHY.row) return;
+    const s = sh.getBoundingClientRect(), r = WHY.row.getBoundingClientRect(), hd = $('.sheet-h', sh), ft = $('.sheet-f', sh);
+    const top = hd && !WHY.row.closest('.sheet-h') ? hd.getBoundingClientRect().bottom : s.top, bot = ft ? ft.getBoundingClientRect().top : s.bottom;
+    if (r.bottom < top + 4 || r.top > bot - 4) whyHide(); else whyPlace();
+  }, { passive: true });
+}
+document.addEventListener('pointerdown', (e) => {
+  WHY.ptype = e.pointerType || 'mouse';
+  // tocar el recuadro (fijo) o fuera de su línea lo cierra
+  if (WHY.row && (e.target.closest('#why-tip') || e.target.closest('[data-why]') !== WHY.row)) whyHide();
+}, true);
+document.addEventListener('keydown', (e) => {
+  WHY.ptype = '';
+  if (e.key === 'Escape' && WHY.row) { whyHide(); e.stopPropagation(); }
+}, true);
+addEventListener('resize', () => { if (WHY.row) whyHide(); }, { passive: true });
 
 // ---------- imagen para compartir (partido o perfil) ----------
 function statPlain(st) {
@@ -2909,6 +3082,7 @@ function viewMethod() {
       <div class="card in"><div class="card-h"><h3>${esc(t('La nota'))}</h3></div><div class="card-b">
         <p>${t('Todos empiezan en {b}. Cada acción suma o resta según su peso; después se añade el resultado y se resta un poco por cada gol que encaja su equipo, porque en Slapshot defienden todos.', { b: `<b>${dec(W.base)}</b>` })}</p>
         <p>${esc(t('En 2v2 y 1v1 cada jugador acumula más acciones, así que ahí pesan menos para que las notas se puedan comparar entre formatos. Por encima de 8,5 y por debajo de 4,5 la escala se comprime, así que un 10 o un 3 solo salen en partidos excepcionales. El jugador con la nota más alta es el MVP.'))}</p>
+        <p>${esc(t('En cada partido, toca a un jugador para ver de dónde sale su nota: cada línea explica la cuenta, el peso y el dato de slapshot.gg que usa.'))}</p>
         <p>${esc(t('Las partidas públicas y las custom van por separado: cada jugador tiene una nota media y unas estadísticas para cada tipo, y en su perfil eliges cuáles ver. Las tablas, los rankings y los récords cuentan solo las públicas.'))}</p>
         <p>${esc(t('En las partidas custom con periodos, slapshot.gg da cada periodo por separado. SlapScore los junta en un solo partido: el resultado y las estadísticas son las del partido entero, cuenta como un partido y dentro puedes ver cada periodo. La nota del partido es la media de las notas de los periodos que jugó.'))}</p>
         <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px">${[[9.2, '9 o más'], [8.4, '8 – 8,9'], [7.4, '7 – 7,9'], [6.7, '6,5 – 6,9'], [6.2, '6 – 6,4'], [5.5, 'menos de 6']].map(([r, l]) => `<span style="display:flex;gap:8px;align-items:center">${badge(r)}<span class="muted">${esc(t(l))}</span></span>`).join('')}</div>

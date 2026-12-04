@@ -67,7 +67,7 @@ export const weightsFrom = (w, adjust) => { const W = Object.assign({}, DEFAULT_
 function withAdj(r, pid, W) {
   const a = pid && W.adj ? W.adj[pid] : 0; if (!a) return r;
   const rating = Math.max(3, Math.min(10, r1(r.rating + a)));
-  return { rating, raw: r.raw + a, parts: rating === r.rating ? r.parts : [...r.parts, { label: 'Ajuste manual', n: '', c: rating - r.rating }] };
+  return { rating, raw: r.raw + a, fin: r.fin, parts: rating === r.rating ? r.parts : [...r.parts, { label: 'Ajuste manual', n: '', c: rating - r.rating, key: 'adj', w: a, before: r.rating }] };
 }
 
 export function fmtPoss(s) {
@@ -77,34 +77,38 @@ export function fmtPoss(s) {
   return m + ':' + (r < 10 ? '0' : '') + r;
 }
 
-// Nota de 3 a 10 con desglose
+// Nota de 3 a 10 con desglose. Cada línea del desglose lleva, además de su texto (label), la cifra (n) y lo que
+// suma (c), con qué se ha calculado: key (el peso de W que usa), w (su valor) y src (el dato del JSON de slapshot.gg),
+// y lo que haga falta para explicarla (posesión, ajuste de formato, ajuste de escala). La web lo enseña al pasar el
+// ratón o tocar cada línea («¿de dónde sale?»).
 export function rate(st, res, ga, size, W) {
   W = W || DEFAULT_WEIGHTS;
   let r = W.base; const parts = [];
-  const add = (label, n, w) => { if (!n) return; const c = n * w; r += c; parts.push({ label, n, c }); };
-  add('Goles', st.goals, W.goals);
-  add('Goles de la victoria', st.game_winning_goals, W.gwg);
-  if (st.primary_assists || st.secondary_assists) { add('Asist. primarias', st.primary_assists, W.pa); add('Asist. secundarias', st.secondary_assists, W.sa); }
-  else add('Asistencias', st.assists, W.assists);
-  add('Tiros', st.shots, W.shots);
-  add('Paradas', st.saves, W.saves);
-  add('Pases', st.passes, W.passes);
-  add('Bloqueos', st.blocks, W.blocks);
-  add('Robos', st.takeaways, W.takeaways);
-  add('Pérdidas', st.turnovers, W.turnovers);
-  add('Faceoffs ganados', st.faceoffs_won, W.fw);
-  add('Faceoffs perdidos', st.faceoffs_lost, W.fl);
-  add('Postes', st.post_hits, W.post);
-  const pc = Math.min(W.possCap, (st.possession_time_sec || 0) * W.poss);
-  if (pc) { r += pc; parts.push({ label: 'Posesión', n: fmtPoss(st.possession_time_sec), c: pc }); }
+  const add = (label, n, key, src) => { const w = W[key]; if (!n) return; const c = n * w; r += c; parts.push({ label, n, c, key, w, src }); };
+  add('Goles', st.goals, 'goals', 'goals');
+  add('Goles de la victoria', st.game_winning_goals, 'gwg', 'game_winning_goals');
+  if (st.primary_assists || st.secondary_assists) { add('Asist. primarias', st.primary_assists, 'pa', 'primary_assists'); add('Asist. secundarias', st.secondary_assists, 'sa', 'secondary_assists'); }
+  else add('Asistencias', st.assists, 'assists', 'assists');
+  add('Tiros', st.shots, 'shots', 'shots');
+  add('Paradas', st.saves, 'saves', 'saves');
+  add('Pases', st.passes, 'passes', 'passes');
+  add('Bloqueos', st.blocks, 'blocks', 'blocks');
+  add('Robos', st.takeaways, 'takeaways', 'takeaways');
+  add('Pérdidas', st.turnovers, 'turnovers', 'turnovers');
+  add('Faceoffs ganados', st.faceoffs_won, 'fw', 'faceoffs_won');
+  add('Faceoffs perdidos', st.faceoffs_lost, 'fl', 'faceoffs_lost');
+  add('Postes', st.post_hits, 'post', 'post_hits');
+  const sec = st.possession_time_sec || 0, pc = Math.min(W.possCap, sec * W.poss);
+  if (pc) { r += pc; parts.push({ label: 'Posesión', n: fmtPoss(sec), c: pc, key: 'poss', w: W.poss, src: 'possession_time_sec', sec, cap: W.possCap }); }
   const f = size === 1 ? W.fmt1 : size === 2 ? W.fmt2 : 1;
-  if (f !== 1) { const acts = r - W.base; if (acts) { r += acts * (f - 1); parts.push({ label: `Ajuste ${size}v${size}`, n: '×' + String(f).replace('.', ','), c: acts * (f - 1) }); } }
-  if (res === 'W') { r += W.win; parts.push({ label: 'Victoria', n: '', c: W.win }); }
-  else if (res === 'L') { r += W.loss; parts.push({ label: 'Derrota', n: '', c: W.loss }); }
-  add('Goles encajados', ga, W.ga);
+  if (f !== 1) { const acts = r - W.base; if (acts) { r += acts * (f - 1); parts.push({ label: `Ajuste ${size}v${size}`, n: '×' + String(f).replace('.', ','), c: acts * (f - 1), key: size === 1 ? 'fmt1' : 'fmt2', w: f, size, acts }); } }
+  if (res === 'W') { r += W.win; parts.push({ label: 'Victoria', n: '', c: W.win, key: 'win', w: W.win }); }
+  else if (res === 'L') { r += W.loss; parts.push({ label: 'Derrota', n: '', c: W.loss, key: 'loss', w: W.loss }); }
+  add('Goles encajados', ga, 'ga', st.conceded_goals != null ? 'conceded_goals' : 'score');
   const fin = soft(r);
-  if (Math.abs(fin - r) >= 0.05) parts.push({ label: fin < r ? 'Ajuste de escala (nota muy alta)' : 'Ajuste de escala (nota muy baja)', n: '', c: fin - r });
-  return { rating: Math.max(3, Math.min(10, r1(fin))), raw: r, parts };
+  // también los ajustes pequeños (desde 0,005), para que las líneas del desglose sumen exactamente la nota
+  if (Math.abs(fin - r) >= 0.005) parts.push({ label: fin < r ? 'Ajuste de escala (nota muy alta)' : 'Ajuste de escala (nota muy baja)', n: '', c: fin - r, key: 'scale', raw: r, fin });
+  return { rating: Math.max(3, Math.min(10, r1(fin))), raw: r, fin, parts };
 }
 // Compresión suave de los extremos: el 10 y el 3 quedan para actuaciones excepcionales
 function soft(r) {

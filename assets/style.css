@@ -356,6 +356,35 @@ table.tbl{border-collapse:collapse;width:100%;font-size:13.5px;white-space:nowra
 .bd-row b{text-align:right;font-family:var(--font-num);font-size:14px}
 .bd-row b.pos{color:var(--win)}.bd-row b.neg{color:var(--loss)}
 .bd-row.tot{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:800}
+/* «¿de dónde sale?»: ⓘ en cada línea del desglose y recuadro con la explicación */
+.bd-row[data-why]{cursor:help;border-radius:8px;margin:0 -8px;padding-left:8px;padding-right:8px;transition:background .15s}
+.bd-row.tot[data-why]{border-radius:0 0 8px 8px}
+.bd-row[data-why]:hover,.bd-row.why-on{background:var(--surface-2)}
+.why{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:-4px 0 -4px 2px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);vertical-align:middle;cursor:help;opacity:.55;transition:opacity .15s,color .15s}
+.why svg{width:14px;height:14px}
+[data-why]:hover .why,.why-on .why,.why:focus-visible{opacity:1;color:var(--primary)}
+.why-badge{position:relative;display:inline-flex;cursor:help;border-radius:12px}
+.why-badge .why{position:absolute;top:-8px;right:-8px;margin:0;width:20px;height:20px;opacity:1;background:var(--surface);box-shadow:0 0 0 1px var(--line-2)}
+.why-badge .why svg{width:13px;height:13px}
+.why-hint{display:flex;gap:6px;align-items:flex-start;margin:12px 0 0;font-size:12px;color:var(--muted);line-height:1.4}
+.why-hint svg{width:13px;height:13px;flex:none;margin-top:1px}
+.why-hint a{color:var(--primary);font-weight:700;text-decoration:none;white-space:nowrap}
+.why-hint a:hover{text-decoration:underline}
+.why-tip{position:fixed;z-index:66;padding:11px 13px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line-2);box-shadow:var(--shadow-2);font-size:12.5px;line-height:1.45;color:var(--fg-2);animation:fade .14s var(--ease) both;pointer-events:none}
+.why-tip.pin{pointer-events:auto}
+.why-tip::before{content:"";position:absolute;left:calc(var(--ax,20px) - 6px);top:-7px;width:12px;height:12px;background:var(--surface);border-left:1px solid var(--line-2);border-top:1px solid var(--line-2);transform:rotate(45deg);border-top-left-radius:3px}
+.why-tip.up::before{top:auto;bottom:-7px;transform:rotate(225deg)}
+.why-tip .wt{font-weight:800;color:var(--fg);font-size:13.5px;margin-bottom:4px}
+.why-tip .wf{font-family:var(--font-num);font-size:15px;color:var(--fg);font-variant-numeric:tabular-nums;margin-bottom:6px;overflow-wrap:anywhere}
+.why-tip .wf b.pos{color:var(--win)}.why-tip .wf b.neg{color:var(--loss)}
+.why-tip .wx{margin:0}
+.why-tip .wd{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.why-tip .wd>span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.why-tip code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--surface-3);padding:1px 5px;border-radius:5px;color:var(--fg)}
+.why-tip .wfx{font-family:var(--font-num);color:var(--fg)}
+.why-tip sup{font-size:.72em}
+.bx-rt{border:0;background:none;padding:0;cursor:pointer;border-radius:6px;display:inline-flex}
+.bx-rt:hover .rt{filter:brightness(1.08);box-shadow:0 0 0 2px var(--primary-soft)}
 .sheet-f{display:flex;justify-content:space-between;gap:10px;padding:14px 18px;border-top:1px solid var(--line)}
 
 /* ---------- perfil ---------- */
