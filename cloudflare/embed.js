@@ -32,13 +32,13 @@ export async function embed(request, env, path) {
 :root{--bg:${light ? '#fff' : '#14161E'};--fg:${light ? '#14161E' : '#F2F4F8'};--mu:${light ? '#5B6478' : '#9AA3B8'};--ln:${light ? '#E4E7EE' : '#262A36'};--card:${light ? '#F4F6FA' : '#1C1F2A'}}
 *{box-sizing:border-box}body{margin:0;padding:14px;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:inherit;text-decoration:none}h2{margin:0;font-size:17px}.d{margin:2px 0 10px;color:var(--mu);font-size:12.5px}
-.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.top b{font-size:15px}.top a{color:var(--mu);font-size:12px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.top b{display:flex;align-items:center;gap:8px;font-size:15px}.top b img{width:30px;height:24px;object-fit:contain${light ? ';filter:brightness(.5) contrast(1.5)' : ''}}.top a{color:var(--mu);font-size:12px}
 .next{display:flex;flex-direction:column;gap:2px;padding:12px 14px;margin-bottom:14px;border-radius:12px;background:#0A93A8;color:#fff}.next small{opacity:.85;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em}.next b{font-size:16px}.next span{font-size:13px}
 table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-size:11.5px;font-weight:600;padding:4px 6px;border-bottom:1px solid var(--ln)}td{padding:7px 6px;border-bottom:1px solid var(--ln);white-space:nowrap}td.n{white-space:normal;font-weight:600}td.p{width:20px;color:var(--mu)}
 .best{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--card)}.best small{color:var(--mu)}.best .nm{flex:1}.rt{flex:none;padding:2px 8px;border-radius:7px;font-size:13px}
 .empty{color:var(--mu)}.foot{margin-top:12px;font-size:12px;color:var(--mu);text-align:right}
-</style></head><body><div class="top"><b>EURO Cups</b><a href="${SITE}/euro-cups" target="_blank" rel="noopener">Ratings by SlapScore ›</a></div>${body}
+</style></head><body><div class="top"><b><img src="/assets/eurocups/mark-64.webp" alt="" width="30" height="24">EURO Cups</b><a href="${SITE}/euro-cups" target="_blank" rel="noopener">Ratings by SlapScore ›</a></div>${body}
 <p class="foot"><a href="${SITE}/euro-cups" target="_blank" rel="noopener">Every match and rating on slapscore.app ›</a></p></body></html>`;
   return new Response(request.method === 'HEAD' ? null : html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300',
-    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors *; base-uri 'none'; form-action 'none'", 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'referrer-policy': 'strict-origin-when-cross-origin' } });
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'", 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'referrer-policy': 'strict-origin-when-cross-origin' } });
 }

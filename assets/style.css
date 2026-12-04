@@ -1892,3 +1892,22 @@ a.ec-nm{text-decoration:none!important}
 .ec-band-a{display:flex;gap:8px;flex-wrap:wrap}
 .ec-org .card-b{display:flex;flex-direction:column;gap:10px}.ec-org p{margin:0}.ec-org .obs-url{width:100%}.ec-org-n{font-size:12.5px}
 .wp-box{display:flex;flex-direction:column;gap:6px;margin-top:10px}.wp-h{display:flex;align-items:center;gap:8px}.wp-h small{flex:1}.wp-box textarea{font:12px/1.4 ui-monospace,monospace;resize:vertical}
+
+/* ---------- logos de EURO Cups (assets/eurocups) ----------
+   Son plateados: la cabecera y el recuadro del torneo van siempre en oscuro, y los iconos pequeños se oscurecen
+   en el tema claro para que se vean sobre blanco */
+.ec-ic{width:20px;height:16px;flex:none;object-fit:contain;margin:0 6px 0 -2px;filter:brightness(.5) contrast(1.5)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ec-ic{filter:none}}
+:root[data-theme="dark"] .ec-ic{filter:none}
+.ec-pill .ec-ic{margin:0 0 0 -3px}
+.ec-brand{display:flex;align-items:center;gap:18px 26px;margin:6px 0 16px;padding:20px 26px;border-radius:var(--radius);color:#E7EAF1;
+  background:radial-gradient(130% 160% at 0% 0%,#2E3655 0%,#171B29 52%,#0E1018 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.ec-logo{margin:0;flex:none;line-height:0}
+.ec-logo img{display:block;width:auto;height:118px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+.ec-brand .lead{color:#C3C9D6;max-width:620px}
+.ec-brand .lead a{color:#fff}
+@media (max-width:560px){.ec-brand{flex-direction:column;align-items:flex-start;padding:18px}.ec-logo img{height:92px}}
+.ec-band-m{display:flex;align-items:center;gap:16px;min-width:0}
+.ec-mk{flex:none;display:grid;place-items:center;width:68px;height:68px;border-radius:18px;background:radial-gradient(120% 120% at 0% 0%,#2E3655,#11141E);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.ec-mk img{width:50px;height:auto}
+@media (max-width:560px){.ec-mk{width:54px;height:54px;border-radius:14px}.ec-mk img{width:40px}}
