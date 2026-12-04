@@ -1553,7 +1553,10 @@ async function viewMatch(r, tok) {
     const p = $('#mpanel'); if (p && !REDUCED.matches) { p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap'); }
   });
   MAIN.onclick = (e) => { const b = e.target.closest('[data-perf]'); if (b && S.curView) { const v = S.curView(); const p = v.players[Number(b.getAttribute('data-perf'))]; if (p) openPerf(v, p); } };
-  $('#m-share').addEventListener('click', () => shareImage('match', m, `slapscore-${m.key.slice(0, 10)}-${m.id.slice(0, 8)}.png`));
+  $('#m-share').addEventListener('click', async () => {
+    const T = isCustom(m.type) ? await ecFind(m.id) : null;   // de un torneo de EURO Cups: con su logo y el torneo
+    shareImage('match', T ? { ...m, ec: { n: T.n } } : m, `slapscore-${m.key.slice(0, 10)}-${m.id.slice(0, 8)}.png`);
+  });
   if (isCustom(m.type)) ecTag(m.id, tok);
   $('#m-obs').addEventListener('click', () => matchObsSheet(m));
   const hb = $('#m-hide');
@@ -2768,13 +2771,21 @@ function ecIndex(E) {
   for (const T of (E && E.t) || []) for (const [uid] of T.m || []) { const v = map[uid]; if (v) m.set(String(v[0]), T); }
   ecIdx = { E, m }; return m;
 }
+// Logos de EURO Cups (assets/eurocups): el completo, el mapa solo (iconos pequeños) y, para las imágenes, mark.webp
+// y wordmark.webp (las letras), que share.js junta en horizontal
+const EC_LOGO = '/assets/eurocups/logo.webp', EC_MARK = '/assets/eurocups/mark-64.webp';
+const ecMark = (cls = 'ec-ic') => `<img class="${cls}" src="${EC_MARK}" alt="" width="20" height="16" decoding="async">`;
+// Torneo de EURO Cups de un partido (null si no es de ninguno)
+function ecFind(id) {
+  if (!(S.index && S.index.files && S.index.files.eurocups)) return Promise.resolve(null);
+  return loadEc().then((E) => ecIndex(E).get(String(id)) || null).catch(() => null);
+}
 function ecTag(id, tok) {
-  if (!(S.index && S.index.files && S.index.files.eurocups)) return;
-  loadEc().then((E) => {
-    const T = ecIndex(E).get(String(id)), el = $('#m-ec');
+  ecFind(id).then((T) => {
+    const el = $('#m-ec');
     if (!T || !el || !live(tok)) return;
-    el.outerHTML = `<a class="pill ec-pill" href="#eurocups" data-ect="${esc(T.id)}" title="${esc(t('Partido de un torneo de EURO Cups'))}">EURO Cups · ${esc(T.n)}</a>`;
-  }).catch(() => {});
+    el.outerHTML = `<a class="pill ec-pill" href="#eurocups" data-ect="${esc(T.id)}" title="${esc(t('Partido de un torneo de EURO Cups'))}">${ecMark()}EURO Cups · ${esc(T.n)}</a>`;
+  });
 }
 // Colores: uno por formato (1v1, 2v2, 3v3, 4v4) y uno por equipo dentro de cada torneo (por su puesto)
 const EC_TEAM = [12, 210, 140, 280, 40, 330, 180, 95, 250, 0, 300, 60, 160, 225, 20, 120];
@@ -2807,7 +2818,7 @@ function ecList() {
 window.addEventListener('popstate', () => { if (ecData && route().view === 'eurocups' && $('.eu-h, .ec-band')) { EC.pushed = false; drawEC((history.state && history.state.ec) || ''); } });
 function drawEC(id) {
   const E = ecData, T = (E && E.t) || [];
-  const head = `${lgTabs('eurocups')}<div class="eu-h in"><div><h1 class="h1">EURO Cups</h1><p class="lead" style="margin:0">${esc(t('Torneos de un día de Slapshot: Rebound en 1v1, 2v2, 3v3 y 4v4. Los partidos salen de la lista oficial de cada torneo, con las notas de SlapScore.'))}${E && E.updated ? ` ${t('Datos de {a}', { a: '<a href="https://eurocups.live" target="_blank" rel="noopener">eurocups.live</a>' })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}` : ''}</p></div></div>`;
+  const head = `${lgTabs('eurocups')}<div class="eu-h ec-brand in"><h1 class="ec-logo"><img src="${EC_LOGO}" alt="EURO Cups" width="640" height="536" decoding="async"></h1><div><p class="lead" style="margin:0">${esc(t('Torneos de un día de Slapshot: Rebound en 1v1, 2v2, 3v3 y 4v4. Los partidos salen de la lista oficial de cada torneo, con las notas de SlapScore.'))}${E && E.updated ? ` ${t('Datos de {a}', { a: '<a href="https://eurocups.live" target="_blank" rel="noopener">eurocups.live</a>' })} · ${esc(t('actualizado {x}', { x: ago(Date.parse(E.updated)) }))}` : ''}</p></div></div>`;
   if (!T.length) { MAIN.innerHTML = `${head}<div class="card empty in"><strong>${esc(t('Los torneos de EURO Cups aparecerán aquí en unos minutos.'))}</strong></div>`; return; }
   const sel = id && T.find((x) => String(x.id) === String(id));
   if (sel) { MAIN.innerHTML = lgTabs('eurocups') + ecDetail(sel); bindEC(sel); return; }
@@ -2849,7 +2860,7 @@ function ecDetail(x) {
   const X = x.x, link = /^https:\/\/eurocups\.live\//.test(x.u || '') ? x.u : 'https://eurocups.live';
   const st = { upcoming: ['Próximo', 'soon'], active: ['En juego', 'live'], completed: ['Terminado', 'done'], cancelled: ['Cancelado', 'off'] }[x.st] || ['', ''];
   const top = `<button type="button" class="tbtn ec-back" data-eco="">${ICON.left || '‹'}${esc(t('Todos los torneos'))}</button>
-    <section class="ec-band f${ecFmt(x)} in"><div><span class="ec-tt">${ecFmtTag(x)}${st[0] ? `<span class="pill ec-st ${st[1]}">${esc(t(st[0]))}</span>` : ''}</span><h1>${esc(x.n)}</h1><p>${esc(x.d ? `${cap(DF_FULL.format(new Date(x.d)))} · ${DF_TIME.format(new Date(x.d))}` : '')}</p></div>
+    <section class="ec-band f${ecFmt(x)} in"><div class="ec-band-m"><span class="ec-mk"><img src="/assets/eurocups/mark.webp" alt="EURO Cups" width="314" height="256" decoding="async"></span><div><span class="ec-tt">${ecFmtTag(x)}${st[0] ? `<span class="pill ec-st ${st[1]}">${esc(t(st[0]))}</span>` : ''}</span><h1>${esc(x.n)}</h1><p>${esc(x.d ? `${cap(DF_FULL.format(new Date(x.d)))} · ${DF_TIME.format(new Date(x.d))}` : '')}</p></div></div>
       <span class="ec-band-a">${X && X.gm && X.gm.length ? `<button type="button" class="btn" data-ec-share>${ICON.share}${esc(t('Compartir imagen'))}</button>` : ''}<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${esc(t('Ver en eurocups.live'))} ${ICON.ext}</a></span></section>`;
   if (!X || !X.gm || !X.gm.length) return `${top}<div class="card empty in">${esc(x.st === 'upcoming' ? t('Los partidos aparecerán aquí en cuanto se jueguen.') : t('Aún no hay partidos de este torneo en SlapScore.'))}</div>`;
   const solo = X.mode === 'solo', w = X.sd[0], best = X.pl[0];
@@ -2933,7 +2944,7 @@ function euTeams(E, rows, team) {
 // =====================================================================
 const EU = { tab: 'tabla' };
 // Pestañas de Ligas: la EUSL (eusl.gg) y los torneos de EURO Cups (eurocups.live)
-const lgTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Ligas'))}"><a href="#eusl" aria-current="${on === 'eusl' ? 'page' : 'false'}">EUSL</a><a href="#eurocups" aria-current="${on === 'eurocups' ? 'page' : 'false'}">EURO Cups</a></div>`;
+const lgTabs = (on) => `<div class="seg seg-links in" role="navigation" aria-label="${esc(t('Ligas'))}"><a href="#eusl" aria-current="${on === 'eusl' ? 'page' : 'false'}">EUSL</a><a href="#eurocups" aria-current="${on === 'eurocups' ? 'page' : 'false'}">${ecMark()}EURO Cups</a></div>`;
 async function viewEusl(tok) {
   MAIN.innerHTML = lgTabs('eusl') + skeletonList(8);
   let E; try { E = await loadEusl(); } catch (e) { if (!live(tok)) return; if (e.status === 404) return notFound(t('Los datos de la EUSL aparecerán en unos minutos.')); return errorBox(e); }

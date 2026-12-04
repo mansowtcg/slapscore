@@ -38,6 +38,13 @@ function crest(c, x, y, s, col, letter) {
   c.fillStyle = 'rgba(255,255,255,.14)'; c.fill(new Path2D('M12 3.6 19.3 6.2v5.2c0 4.3-2.9 7.7-7.3 9.1Z'));
   c.fillStyle = '#fff'; c.font = F(800, 10); c.textAlign = 'center'; c.fillText(letter, 12, 15.6); c.restore();
 }
+// Logo de EURO Cups en horizontal (el mapa y, a su derecha, las letras; assets/eurocups), centrado en cx, de alto h
+async function ecLockup(c, cx, y, h) {
+  const [mk, wd] = await Promise.all([loadImg('/assets/eurocups/mark.webp'), loadImg('/assets/eurocups/wordmark.webp')]);
+  if (!mk || !wd) { c.font = F(800, Math.round(h * 0.5)); c.fillStyle = '#D5D9E2'; c.textAlign = 'center'; c.fillText('EURO CUPS', cx, y + h * 0.68); return; }
+  const mw = (mk.width / mk.height) * h, wh = h * 0.4, ww = (wd.width / wd.height) * wh, gap = h * 0.3, x = cx - (mw + gap + ww) / 2;
+  c.drawImage(mk, x, y, mw, h); c.drawImage(wd, x + mw + gap, y + (h - wh) / 2 + h * 0.04, ww, wh);
+}
 function frame(c, X, sub) {
   const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1B2A7A'); g.addColorStop(0.32, COL.bg); g.addColorStop(1, COL.bg);
   c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -56,7 +63,9 @@ export async function matchImage(m, X) {
   await loadFonts();
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   frame(c, X, X.date(m.t));
-  fit(c, `${X.typeLabel(m.type)} · ${X.region(m.region)} · ${m.arena}`, W / 2, 196, 900, 700, 34, 'center', 'rgba(255,255,255,.8)');
+  // partido de un torneo de EURO Cups (m.ec): su logo y el nombre del torneo
+  if (m.ec) { await ecLockup(c, W / 2, 132, 66); fit(c, [m.ec.n, m.arena].filter(Boolean).join(' · '), W / 2, 240, 900, 700, 30, 'center', 'rgba(255,255,255,.85)'); }
+  else fit(c, `${X.typeLabel(m.type)} · ${X.region(m.region)} · ${m.arena}`, W / 2, 196, 900, 700, 34, 'center', 'rgba(255,255,255,.8)');
   // marcador
   const win = m.winner;
   crest(c, 140, 250, 150, COL.home, X.teamL[0]); crest(c, W - 290, 250, 150, COL.away, X.teamL[1]);
@@ -334,8 +343,7 @@ export async function tournamentImage(o, X) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   const T = o.T, D = T.x, solo = D.mode === 'solo';
   frame(c, X, o.label);
-  c.font = F(800, 28); c.fillStyle = '#5FD3E0'; c.textAlign = 'center';
-  c.fillText('EURO CUPS  ×  SLAPSCORE', W / 2, 196);
+  await ecLockup(c, W / 2, 128, 76);
   fit(c, String(T.n || '').toLocaleUpperCase(X.loc), W / 2, 282, W - 140, 800, 78, 'center', '#fff', true);
   // podio
   const top = (D.sd || []).slice(0, 3);
