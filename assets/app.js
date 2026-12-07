@@ -812,7 +812,7 @@ async function viewMatches(dayArg, tok) {
   const day = pickDay(dayArg);
   const idx = days.findIndex((d) => d.d === day);
   MAIN.innerHTML = `<div class="layout">
-    <h1 class="sr-only">${esc(t('Partidos'))} · ${esc(dayLong(day))}</h1>
+    <h1 class="sr-only">SlapScore · ${esc(t('Partidos'))} · ${esc(dayLong(day))}</h1>
     <aside class="col col-left" id="m-left" aria-label="${esc(t('Filtros'))}">${skeletonList(4)}</aside>
     <section class="col" aria-label="${esc(t('Partidos'))}">
       ${giveawayBanner() || newsBanner()}<div id="daily-strip"></div><div class="card">
