@@ -382,128 +382,166 @@ export async function tournamentImage(o, X) {
   return cv;
 }
 
-// ---------- Carta de jugador (serie 1), tipo Tops: 1000×1400 ----------
-// o: { n, id, ovr, tier, roleL, tierL, attr: [[etiqueta, valor 0-100 | null]] (orden de C.ATTRS), rows: [[etiqueta, valor]],
-//      rk, rankName, mmr, ed }. La media, la rareza y el rol salen de C.cardOf (core.js).
+// ---------- Carta de jugador (serie 1): cromo de hockey de los 90, 1000×1400, siempre en inglés ----------
+// Cartulina con borde por rareza (los colores de la pista: blanco, azul de la línea azul, rojo de la línea roja; foil
+// dorado y holográfico en las dos más altas), la media dentro de un disco, el nombre en una banda inclinada y, si no hay
+// imagen del jugador, la telaraña impresa en tramado sobre el hielo (con marcas de patines distintas para cada jugador).
+// o: { n, id, ovr, tier, role, tierL, rk, rankName, mmr, attr: [[label, 0-100 | null]], rows: [[label, value]], ed,
+//      photo?: Image, pos?: { x, y, z } }. Todos los textos llegan ya en inglés (app.js).
 const CW = 1000, CH = 1400;
-const CARD_PAL = {
-  common: { m: ['#5E4331', '#D6A57A', '#7A5740', '#F0C9A2', '#5E4331'], acc: '#E9B98C', bg: ['#2A1E16', '#120C08'], ink: '#2A1A0E' },
-  rare: { m: ['#56677C', '#E9F1FA', '#8496AD', '#FFFFFF', '#56677C'], acc: '#BFD6F0', bg: ['#1A2433', '#0A0F17'], ink: '#14202E' },
-  epic: { m: ['#3B1A92', '#B892FF', '#5A2FD0', '#E3D4FF', '#3B1A92'], acc: '#C3A3FF', bg: ['#221640', '#0C0819'], ink: '#1E0E4A' },
-  legendary: { m: ['#7A5000', '#FFE28A', '#B07A08', '#FFF4C8', '#7A5000'], acc: '#FFD45C', bg: ['#2D2108', '#110C02'], ink: '#3A2800' },
-  mythic: { m: ['#FF6FD8', '#7AA2FF', '#6FF2FF', '#9CFFB0', '#FFE27A', '#FF8A7A', '#FF6FD8'], acc: '#8EF4FF', bg: ['#151B3D', '#06081A'], ink: '#0B1030', holo: true },
+const PAPER = '#F3EEE2', BLACK = '#17171C';
+const CARD_INK = { common: BLACK, rare: '#1F4FCF', epic: '#CF2E25', legendary: BLACK, mythic: BLACK };
+const FOIL = {
+  legendary: ['#7C5A10', '#E9C766', '#A57A17', '#FFF1BE', '#B58A26', '#6E4F0C'],
+  mythic: ['#F7A8D8', '#A9C1FF', '#9FF2F0', '#C9FFB6', '#FFF0A0', '#FFB9A0', '#E3A8FF'],
 };
-// números «al azar» pero siempre los mismos para un jugador (destellos de la carta mítica)
+export const CARD_PHOTO = { x: 64, y: 64, w: CW - 128, h: 760 };   // ventana de la imagen (coordenadas de la carta)
+// números «al azar» pero siempre los mismos para un jugador (grano del papel, marcas de patines)
 function seeded(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h >>>= 0) % 10000) / 10000; }; }
-function metal(c, P, x0, y0, x1, y1) {
-  const g = c.createLinearGradient(x0, y0, x1, y1); P.m.forEach((col, i) => g.addColorStop(i / (P.m.length - 1), col)); return g;
-}
-// mezcla de dos colores #rrggbb (t de 0 a 1)
-function mixHex(a, b, t) { const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16); return `rgb(${[0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t)).join(',')})`; }
-// Imagen del jugador (o.photo) en la ventana de arriba: cubre la ventana, con su zoom y su posición (o.pos: x, y de 0 a 1 y z ≥ 1)
+function foil(c, stops, x0, y0, x1, y1) { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col)); return g; }
+// Imagen del jugador en la ventana: la cubre, con su zoom y su posición (pos: x, y de 0 a 1 y z ≥ 1)
 export function photoBox(img, pos, wx, wy, ww, wh) {
   const z = Math.max(1, Math.min(4, (pos && pos.z) || 1)), s = Math.max(ww / img.width, wh / img.height) * z, dw = img.width * s, dh = img.height * s;
   const px = pos && pos.x != null ? pos.x : 0.5, py = pos && pos.y != null ? pos.y : 0.5;
   return { x: wx + (ww - dw) * px, y: wy + (wh - dh) * py, w: dw, h: dh };
 }
-export const CARD_PHOTO = { x: 26, y: 26, w: CW - 52, h: 700 - 26 };   // ventana de la imagen (coordenadas de la carta)
+// texto en versalitas con espacio entre letras
+function caps(c, txt, x, y, size, color, align = 'left', weight = 800, track = 0.08, maxW = 9999) {
+  let s = size; c.font = F(weight, s, true);
+  const w = () => c.measureText(txt).width + track * s * (txt.length - 1);
+  while (s > 10 && w() > maxW) { s -= 1; c.font = F(weight, s, true); }
+  c.fillStyle = color; c.textAlign = 'left';
+  let cx = align === 'center' ? x - w() / 2 : align === 'right' ? x - w() : x;
+  for (const ch of txt) { c.fillText(ch, cx, y); cx += c.measureText(ch).width + track * s; }
+}
 export async function cardImage(o, X, cv) {
   await loadFonts();
   cv = cv || document.createElement('canvas'); cv.width = CW; cv.height = CH; const c = cv.getContext('2d');
-  const P = CARD_PAL[o.tier] || CARD_PAL.common, rnd = seeded(o.id), photo = o.photo || null;
+  const tier = o.tier in CARD_INK ? o.tier : 'common', ink = CARD_INK[tier], fl = FOIL[tier] || null, rnd = seeded(o.id), photo = o.photo || null;
   const rank = await loadImg(X.rankSrc(o.rk));
   c.clearRect(0, 0, CW, CH);
-  // marco metálico (en la mítica, tornasolado) y fondo
-  c.save(); rr(c, 0, 0, CW, CH, 64); c.clip();
-  c.fillStyle = metal(c, P, 0, 0, CW, CH); c.fillRect(0, 0, CW, CH);
-  if (!P.holo) { const sh = c.createLinearGradient(0, 0, CW, CH * 0.6); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(0.7, 'rgba(0,0,0,.18)'); c.fillStyle = sh; c.fillRect(0, 0, CW, CH); }
-  const IX = 26, IY = 26, IW = CW - 52, IH = CH - 52;
-  c.save(); rr(c, IX, IY, IW, IH, 44); c.clip();
-  const bg = c.createLinearGradient(0, IY, 0, IY + IH); bg.addColorStop(0, P.bg[0]); bg.addColorStop(1, P.bg[1]); c.fillStyle = bg; c.fillRect(IX, IY, IW, IH);
-  if (photo) {
-    // la imagen arriba, como la foto de un cromo: oscurecida arriba (media y rango) y fundida abajo con el fondo
-    const W0 = CARD_PHOTO, b = photoBox(photo, o.pos, W0.x, W0.y, W0.w, W0.h);
-    c.save(); c.beginPath(); c.rect(W0.x, W0.y, W0.w, W0.h); c.clip(); c.drawImage(photo, b.x, b.y, b.w, b.h); c.restore();
-    const top = c.createLinearGradient(0, IY, 0, IY + 300); top.addColorStop(0, 'rgba(0,0,0,.62)'); top.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = top; c.fillRect(IX, IY, IW, 300);
-    const fadeCol = mixHex(P.bg[0], P.bg[1], (W0.y + W0.h - IY) / IH), fade = c.createLinearGradient(0, W0.y + W0.h - 330, 0, W0.y + W0.h);
-    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, fadeCol); c.fillStyle = fade; c.fillRect(IX, W0.y + W0.h - 330, IW, 331);
-    const side = c.createLinearGradient(IX, 0, IX + IW, 0); side.addColorStop(0, 'rgba(0,0,0,.35)'); side.addColorStop(0.18, 'rgba(0,0,0,0)'); side.addColorStop(0.82, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = side; c.fillRect(IX, IY, IW, W0.h);
-    const glow = c.createRadialGradient(262, 1010, 10, 262, 1010, 380); glow.addColorStop(0, P.acc + '40'); glow.addColorStop(1, P.acc + '00'); c.fillStyle = glow; c.fillRect(IX, 700, IW, IH);
-  } else {
-    // luz del color de la rareza detrás de la telaraña y el círculo de faceoff de la pista
-    const glow = c.createRadialGradient(CW / 2, 680, 20, CW / 2, 680, 520); glow.addColorStop(0, P.acc + '55'); glow.addColorStop(1, P.acc + '00'); c.fillStyle = glow; c.fillRect(IX, IY, IW, IH);
-    c.strokeStyle = P.acc + '1F'; c.lineWidth = 8; c.beginPath(); c.arc(CW / 2, 692, 290, 0, Math.PI * 2); c.stroke();
-    c.lineWidth = 6; for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(CW / 2 + sx * 70, 692 + sy * 286); c.lineTo(CW / 2 + sx * 70, 692 + sy * 326); c.stroke(); c.beginPath(); c.moveTo(CW / 2 + sx * 286, 692 + sy * 50); c.lineTo(CW / 2 + sx * 326, 692 + sy * 50); c.stroke(); }
-  }
-  // rayas diagonales muy suaves
-  c.strokeStyle = 'rgba(255,255,255,.025)'; c.lineWidth = 2; for (let x = -CH; x < CW; x += 26) { c.beginPath(); c.moveTo(x, IY + IH); c.lineTo(x + CH, IY); c.stroke(); }
-  // mítica: destellos
-  if (P.holo) for (let i = 0; i < 26; i++) { const x = IX + 30 + rnd() * (IW - 60), y = IY + 30 + rnd() * (IH - 60), s = 4 + rnd() * 10; c.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.5})`; c.beginPath(); c.moveTo(x, y - s); c.quadraticCurveTo(x, y, x + s, y); c.quadraticCurveTo(x, y, x, y + s); c.quadraticCurveTo(x, y, x - s, y); c.quadraticCurveTo(x, y, x, y - s); c.fill(); }
+  c.save(); rr(c, 0, 0, CW, CH, 34); c.clip();
+  // borde: cartulina (común), tinta azul o roja, o foil
+  c.fillStyle = fl ? foil(c, fl, 0, 0, CW, CH) : tier === 'common' ? PAPER : ink; c.fillRect(0, 0, CW, CH);
+  // trama fina de impresión sobre el borde (y en el foil, vetas de brillo)
+  c.strokeStyle = fl ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.06)'; c.lineWidth = fl ? 3 : 1.5;
+  for (let x = -CH; x < CW; x += fl ? 17 : 9) { c.beginPath(); c.moveTo(x, CH); c.lineTo(x + CH, 0); c.stroke(); }
+  // cartulina
+  const PX = 34, PY = 34, PW = CW - 68, PH = CH - 68;
+  c.fillStyle = PAPER; rr(c, PX, PY, PW, PH, 16); c.fill();
+  c.save(); rr(c, PX, PY, PW, PH, 16); c.clip();
+  for (let i = 0; i < 4200; i++) { c.fillStyle = `rgba(60,45,20,${0.03 + rnd() * 0.07})`; c.fillRect(PX + rnd() * PW, PY + rnd() * PH, 1.6, 1.6); }
   c.restore();
-  c.strokeStyle = P.acc + '66'; c.lineWidth = 3; rr(c, IX + 12, IY + 12, IW - 24, IH - 24, 34); c.stroke();
-  // media y rol
-  c.textAlign = 'left'; c.font = F(800, 176, true); c.fillStyle = metal(c, P, 70, 60, 300, 230);
-  c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 18; c.shadowOffsetY = 6; c.fillText(String(o.ovr), 72, 214);
-  fit(c, o.roleL.toLocaleUpperCase(X.loc), 78, 262, 420, 800, 34, 'left', P.acc);
-  // rango
-  if (rank) c.drawImage(rank, CW - 78 - 158, 58, 158, 158);
-  fit(c, o.rk ? `${o.rankName}${o.mmr != null ? ' · ' + X.int(o.mmr) + ' MMR' : ''}` : X.t('Sin rango'), CW - 80, 254, 380, 700, 28, 'right', o.rk ? '#fff' : COL.muted);
-  c.shadowColor = 'transparent';
-  const line = (y) => { const ln = c.createLinearGradient(80, 0, CW - 80, 0); ln.addColorStop(0, P.acc + '00'); ln.addColorStop(0.5, P.acc + 'CC'); ln.addColorStop(1, P.acc + '00'); c.fillStyle = ln; c.fillRect(80, y, CW - 160, 3); };
-  // telaraña de atributos (centro cx, cy y radio R; t: tamaño de los textos)
-  const radar = (cx, cy, R, t) => {
+  c.strokeStyle = BLACK; c.lineWidth = 2; rr(c, PX + 8, PY + 8, PW - 16, PH - 16, 10); c.stroke();
+  // ventana: la imagen del jugador o el hielo con la telaraña
+  const Wn = CARD_PHOTO;
+  c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip();
+  if (photo) {
+    const b = photoBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h); c.drawImage(photo, b.x, b.y, b.w, b.h);
+    const sh = c.createLinearGradient(0, Wn.y, 0, Wn.y + 240); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh; c.fillRect(Wn.x, Wn.y, Wn.w, 240);
+  } else {
+    c.fillStyle = '#E8F0F6'; c.fillRect(Wn.x, Wn.y, Wn.w, Wn.h);
+    // marcas de patines (las de cada jugador)
+    c.lineCap = 'round';
+    for (let i = 0; i < 90; i++) {
+      const cx = Wn.x + rnd() * Wn.w, cy = Wn.y + rnd() * Wn.h, r = 120 + rnd() * 700, a = rnd() * Math.PI * 2, len = 0.08 + rnd() * 0.25;
+      c.strokeStyle = `rgba(120,150,180,${0.12 + rnd() * 0.22})`; c.lineWidth = 0.8 + rnd() * 1.8; c.beginPath(); c.arc(cx, cy, r, a, a + len); c.stroke();
+    }
+    // línea roja central, línea azul y círculo de faceoff
+    c.fillStyle = 'rgba(207,46,37,.38)'; c.fillRect(Wn.x, 446, Wn.w, 10);
+    c.strokeStyle = 'rgba(207,46,37,.7)'; c.lineWidth = 6; c.beginPath(); c.arc(CW / 2, 451, 222, 0, Math.PI * 2); c.stroke();
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(CW / 2 + sx * 70, 451 + sy * 211); c.lineTo(CW / 2 + sx * 70, 451 + sy * 246); c.stroke(); }
+    c.fillStyle = 'rgba(207,46,37,.8)'; c.beginPath(); c.arc(CW / 2, 451, 13, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+  c.strokeStyle = BLACK; c.lineWidth = 4; c.strokeRect(Wn.x, Wn.y, Wn.w, Wn.h);
+  // telaraña impresa: anillos finos, relleno en tramado de puntos y contorno de tinta
+  const radar = (cx, cy, R, t, onIce) => {
     const n = o.attr.length, pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };
     const poly = (f) => { c.beginPath(); for (let i = 0; i < n; i++) { const [x, y] = f(i); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
-    c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.14)';
+    c.lineWidth = 2; c.strokeStyle = 'rgba(23,23,28,.28)';
     for (const v of [0.25, 0.5, 0.75, 1]) { poly((i) => pt(i, v)); c.stroke(); }
     for (let i = 0; i < n; i++) { const [x, y] = pt(i, 1); c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); }
     const val = (i) => Math.max(0.06, (o.attr[i][1] ?? 0) / 100);
-    poly((i) => pt(i, val(i))); c.fillStyle = P.acc + '4D'; c.fill(); c.lineWidth = 6 * t; c.strokeStyle = P.acc; c.lineJoin = 'round'; c.stroke();
-    for (let i = 0; i < n; i++) { const [x, y] = pt(i, val(i)); c.beginPath(); c.arc(x, y, 9 * t, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 4 * t; c.strokeStyle = P.acc; c.stroke(); }
+    c.save(); poly((i) => pt(i, val(i))); c.clip();
+    c.fillStyle = onIce ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.4)'; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+    c.fillStyle = ink; const sp = 11 * t;
+    for (let y = cy - R, row = 0; y < cy + R; y += sp, row++) for (let x = cx - R + (row % 2 ? sp / 2 : 0); x < cx + R; x += sp) { c.beginPath(); c.arc(x, y, 3.3 * t, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    poly((i) => pt(i, val(i))); c.lineWidth = 6 * t; c.strokeStyle = ink; c.lineJoin = 'round'; c.stroke();
+    for (let i = 0; i < n; i++) { const [x, y] = pt(i, val(i)); c.beginPath(); c.arc(x, y, 9 * t, 0, Math.PI * 2); c.fillStyle = PAPER; c.fill(); c.lineWidth = 4 * t; c.strokeStyle = ink; c.stroke(); }
     for (let i = 0; i < n; i++) {
-      const [x, y] = pt(i, 1 + 0.27 / t), [l, v] = o.attr[i], top = i === 0;
-      const vy = top ? y - 2 : y + 22 * t, ly = top ? y - 50 * t : y + 52 * t;
-      c.font = F(800, Math.round(50 * t), true); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(v == null ? '–' : String(v), x, vy);
-      fit(c, l.toLocaleUpperCase(X.loc), x, ly, 200 * t, 800, Math.round(24 * t), 'center', 'rgba(255,255,255,.7)');
+      const [x, y] = pt(i, 1 + 0.3 / t), [l, v] = o.attr[i], top = i === 0;
+      const vy = top ? y - 4 : y + 22 * t, ly = top ? y - 54 * t : y + 50 * t;
+      c.font = F(800, Math.round(54 * t), true); c.fillStyle = BLACK; c.textAlign = 'center'; c.fillText(v == null ? '–' : String(v), x, vy);
+      caps(c, l.toUpperCase(), x, ly, Math.round(21 * t), 'rgba(23,23,28,.7)', 'center', 800, 0.1, 190 * t);
     }
   };
-  // estadísticas, como en los Tops
-  const table = (TX, TY, TW, RH, t) => {
-    const rows = o.rows.slice(0, 6);
-    c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, TX, TY, TW, RH * rows.length, 22); c.fill();
-    c.save(); rr(c, TX, TY, TW, RH * rows.length, 22); c.clip();
-    rows.forEach(([l, v], i) => {
-      const y = TY + i * RH, base = y + RH / 2 + 11 * t;
-      if (i % 2 === 0) { c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(TX, y, TW, RH); }
-      fit(c, l, TX + 24, base, TW - 24 - 130 * t, 700, Math.round(30 * t), 'left', 'rgba(255,255,255,.78)');
-      c.font = F(800, Math.round(42 * t), true); c.fillStyle = '#fff'; c.textAlign = 'right'; c.fillText(v, TX + TW - 24, base + 3 * t);
-    });
-    c.restore();
-    c.strokeStyle = P.acc + '40'; c.lineWidth = 2; rr(c, TX, TY, TW, RH * rows.length, 22); c.stroke();
+  if (!photo) radar(CW / 2, 451, 190, 1, true);
+  // la media, dentro de un disco de hockey visto desde arriba
+  const puck = (cx, cy, rx) => {
+    const ry = rx * 0.5, th = rx * 0.36;
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(cx + 8, cy + th + 14, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#0B0B0E'; c.beginPath(); c.ellipse(cx, cy + th, rx, ry, 0, 0, Math.PI); c.lineTo(cx - rx, cy); c.ellipse(cx, cy, rx, ry, 0, Math.PI, 0, true); c.closePath(); c.fill();
+    // canto moleteado, como el de un disco de verdad
+    c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 2;
+    for (let a = 0.08; a < Math.PI - 0.05; a += 0.075) { const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry; c.beginPath(); c.moveTo(x, y + th * 0.22); c.lineTo(x, y + th * 0.8); c.stroke(); }
+    c.fillStyle = '#26262D'; c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 3; c.beginPath(); c.ellipse(cx, cy, rx - 12, ry - 6, 0, 0, Math.PI * 2); c.stroke();
+    c.save(); c.translate(cx, cy + 4); c.scale(1, 0.62); c.font = F(800, Math.round(rx * 1.02), true); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = fl ? foil(c, fl, -rx, -rx / 2, rx, rx / 2) : '#FFFFFF'; c.fillText(String(o.ovr), 0, 4); c.restore(); c.textBaseline = 'alphabetic';
   };
-  if (photo) {
-    // nombre sobre la imagen; telaraña a la izquierda y estadísticas a la derecha
-    c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 16; fit(c, o.n, CW / 2, 664, 840, 800, 78, 'center', '#fff'); c.shadowColor = 'transparent';
-    line(700);
-    radar(262, 1010, 128, 0.84);
-    table(528, 790, CW - 64 - 528, 68, 0.9);
-  } else {
-    line(290);
-    fit(c, o.n, CW / 2, 372, 840, 800, 78, 'center', '#fff');
-    radar(CW / 2, 692, 165, 1);
-    table(64, 938, CW - 128, 56, 1);
-  }
-  // pie: marca, rareza y serie
-  const FY = 1326;
-  c.fillStyle = 'rgba(255,255,255,.16)'; rr(c, 70, FY - 34, 46, 46, 13); c.fill();
-  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(93, FY - 11, 13, 7.5, 0, 0, Math.PI * 2); c.fill();
-  c.font = F(800, 32); c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText('SlapScore', 128, FY);
-  const tl = o.tierL.toLocaleUpperCase(X.loc); c.font = F(800, 26); const tw = c.measureText(tl).width + 44;
-  c.fillStyle = metal(c, P, CW / 2 - tw / 2, 0, CW / 2 + tw / 2, 0); rr(c, CW / 2 - tw / 2, FY - 36, tw, 48, 24); c.fill();
-  c.fillStyle = P.ink; c.textAlign = 'center'; c.fillText(tl, CW / 2, FY - 3);
-  fit(c, o.ed, CW - 70, FY, 250, 600, 24, 'right', 'rgba(255,255,255,.6)');
-  // mítica: brillo tornasolado por encima de todo
-  if (P.holo) { c.globalCompositeOperation = 'soft-light'; c.globalAlpha = 0.35; c.fillStyle = metal(c, P, 0, 0, CW, CH); c.fillRect(0, 0, CW, CH); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  puck(196, 150, 118);
+  // rol: etiqueta negra inclinada bajo el disco
+  c.save(); c.translate(84, 258); c.transform(1, 0, -0.2, 1, 0, 0); c.font = F(800, 30, true); const rl = o.role.toUpperCase(), rw = c.measureText(rl).width + 0.1 * 30 * rl.length + 36;
+  c.fillStyle = BLACK; c.fillRect(0, 0, rw, 46); c.restore();
+  caps(c, rl, 104, 292, 30, '#FFFFFF', 'left', 800, 0.1);
+  // rango: pegatina redonda arriba a la derecha
+  const sx = CW - 150, sy = 152;
+  c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(sx + 5, sy + 7, 82, 0, Math.PI * 2); c.fill();
+  c.fillStyle = PAPER; c.beginPath(); c.arc(sx, sy, 82, 0, Math.PI * 2); c.fill(); c.strokeStyle = BLACK; c.lineWidth = 4; c.stroke();
+  if (rank) c.drawImage(rank, sx - 60, sy - 64, 120, 120);
+  else caps(c, 'UNRANKED', sx, sy + 8, 22, BLACK, 'center', 800, 0.08, 140);
+  if (o.rk) { c.save(); c.translate(sx, sy + 82); c.font = F(800, 26, true); const mt = `${o.rankName.toUpperCase()}${o.mmr != null ? ' · ' + o.mmr : ''}`, mw = c.measureText(mt).width + 0.08 * 26 * mt.length + 30; c.fillStyle = BLACK; c.fillRect(-mw / 2, 0, mw, 40); c.restore(); caps(c, `${o.rankName.toUpperCase()}${o.mmr != null ? ' · ' + o.mmr : ''}`, sx, sy + 111, 26, '#FFFFFF', 'center', 800, 0.08, 300); }
+  // nombre: banda inclinada que cruza el pie de la ventana
+  const by0 = Wn.y + Wn.h - 40, ang = -0.045;
+  c.save(); c.translate(PX, by0); c.rotate(ang);
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(6, 10, PW + 40, 112);
+  c.fillStyle = fl ? foil(c, fl, 0, 0, PW, 110) : tier === 'common' ? BLACK : ink; c.fillRect(-10, 0, PW + 40, 112);
+  c.fillStyle = fl ? BLACK : PAPER; c.fillRect(-10, 112, PW + 40, 6);
+  c.transform(1, 0, -0.18, 1, 0, 0);
+  let fs = 92; c.font = F(800, fs, true); const nm = o.n.toUpperCase();
+  while (fs > 40 && c.measureText(nm).width > PW - 200) { fs -= 2; c.font = F(800, fs, true); }
+  c.fillStyle = fl ? BLACK : '#FFFFFF'; c.textAlign = 'left'; c.fillText(nm, 70, 56 + fs * 0.36);
+  c.restore();
+  caps(c, `NO. ${o.id}`, CW - 84, by0 + 96 + (CW - 84 - PX) * ang, 20, fl ? 'rgba(23,23,28,.75)' : 'rgba(255,255,255,.75)', 'right', 700, 0.12);
+  // estadísticas con puntos guía, como el reverso de los cromos
+  const stats = (x, y, w, rh, t) => {
+    caps(c, 'AVERAGES', x, y, Math.round(22 * t), ink === BLACK ? 'rgba(23,23,28,.6)' : ink, 'left', 800, 0.18);
+    c.fillStyle = BLACK; c.fillRect(x, y + 12 * t, w, 3);
+    o.rows.slice(0, 6).forEach(([l, v], i) => {
+      const ry = y + 12 * t + rh * (i + 1);
+      c.font = F(800, Math.round(46 * t), true); c.textAlign = 'right'; c.fillStyle = BLACK; c.fillText(v, x + w, ry);
+      const vw = c.measureText(v).width;
+      caps(c, l.toUpperCase(), x, ry - 2, Math.round(26 * t), BLACK, 'left', 700, 0.06, w - vw - 60);
+      c.font = F(700, Math.round(26 * t), true); const lw = c.measureText(l.toUpperCase()).width + 0.06 * 26 * t * l.length;
+      c.fillStyle = 'rgba(23,23,28,.45)'; for (let dx = x + Math.min(lw, w - vw - 60) + 14; dx < x + w - vw - 14; dx += 11) { c.beginPath(); c.arc(dx, ry - 8, 2, 0, Math.PI * 2); c.fill(); }
+      if (i < 5) { c.fillStyle = 'rgba(23,23,28,.12)'; c.fillRect(x, ry + 16 * t, w, 1.5); }
+    });
+  };
+  if (photo) { radar(250, 1118, 100, 0.75, false); stats(486, 936, CW - 84 - 486, 55, 0.86); }
+  else stats(84, 940, CW - 168, 52, 1);
+  // pie
+  const FY = CH - 66;
+  c.fillStyle = BLACK; c.fillRect(84, FY - 42, CW - 168, 2);
+  c.fillStyle = BLACK; c.beginPath(); c.ellipse(100, FY - 12, 16, 8, 0, 0, Math.PI * 2); c.fill(); c.fillRect(84, FY - 12, 32, 7); c.beginPath(); c.ellipse(100, FY - 5, 16, 8, 0, 0, Math.PI * 2); c.fill();
+  caps(c, 'SLAPSCORE', 128, FY, 26, BLACK, 'left', 800, 0.12);
+  const tl = `★ ${o.tierL.toUpperCase()}`;
+  if (fl) { c.font = F(800, 26, true); const tw = c.measureText(tl).width + 0.14 * 26 * tl.length + 36; c.fillStyle = foil(c, fl, CW / 2 - tw / 2, 0, CW / 2 + tw / 2, 0); c.fillRect(CW / 2 - tw / 2, FY - 30, tw, 40); }
+  caps(c, tl, CW / 2, FY, 26, fl ? BLACK : ink, 'center', 800, 0.14);
+  caps(c, o.ed.toUpperCase(), CW - 84, FY, 22, 'rgba(23,23,28,.7)', 'right', 700, 0.1);
+  // holográfica: un brillo tornasolado muy suave por encima
+  if (tier === 'mythic') { c.globalCompositeOperation = 'soft-light'; c.globalAlpha = 0.4; c.fillStyle = foil(c, FOIL.mythic, 0, 0, CW, CH); c.fillRect(0, 0, CW, CH); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   c.restore();
   return cv;
 }

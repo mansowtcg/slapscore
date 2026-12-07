@@ -1944,9 +1944,8 @@ a.ec-nm{text-decoration:none!important}
 /* ---------- carta de jugador (perfil) ----------
    El canvas lo dibuja share.js (el mismo que se exporta); aquí solo se coloca, se inclina con el ratón y brilla */
 .pc-band{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px;align-items:center;padding:22px 26px;overflow:hidden;position:relative}
-.pc-band::before{content:"";position:absolute;inset:-40% auto auto -10%;width:60%;height:180%;background:radial-gradient(closest-side,var(--pc-glow,rgba(55,77,245,.16)),transparent);pointer-events:none}
 .pc-stage{perspective:1000px;position:relative}
-.pc-tilt{position:relative;width:100%;aspect-ratio:5/7;border-radius:6.4%/4.57%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s var(--ease);
+.pc-tilt{position:relative;width:100%;aspect-ratio:5/7;border-radius:3.4%/2.43%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s var(--ease);
   box-shadow:0 18px 40px -14px rgba(0,0,0,.55),0 4px 12px rgba(0,0,0,.25);will-change:transform;touch-action:pan-y}
 .pc-tilt.on{transition:transform .08s linear}
 .pc-tilt canvas{display:block;width:100%;height:100%;border-radius:inherit}
@@ -1955,7 +1954,7 @@ a.ec-nm{text-decoration:none!important}
 .pc-tilt::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;mix-blend-mode:soft-light;
   background:radial-gradient(circle at var(--mx,30%) var(--my,20%),rgba(255,255,255,.55),rgba(255,255,255,0) 50%);opacity:0;transition:opacity .25s}
 .pc-tilt.on::after{opacity:1}
-.pc-tilt::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+.pc-tilt.t-legendary::before,.pc-tilt.t-mythic::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
   background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.28) 47%,transparent 59%) no-repeat;background-size:250% 100%;background-position:150% 0;animation:pc-sweep 5.5s ease-in-out 1.2s infinite}
 @keyframes pc-sweep{0%,72%{background-position:150% 0}100%{background-position:-60% 0}}
 /* mítica: tornasolado que cambia con la inclinación */
@@ -1964,13 +1963,12 @@ a.ec-nm{text-decoration:none!important}
 .pc-info h3{margin:0 0 10px;font-size:20px}
 .pc-sum{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .pc-ovr{font:800 34px/1 var(--font-num);color:var(--fg)}
-.pc-pill{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1b1206}
-.pc-pill.t-common,.pc-dot.t-common{background:linear-gradient(110deg,#7A5740,#F0C9A2,#7A5740)}
-.pc-pill.t-rare,.pc-dot.t-rare{background:linear-gradient(110deg,#8496AD,#FFFFFF,#8496AD)}
-.pc-pill.t-epic,.pc-dot.t-epic{background:linear-gradient(110deg,#5A2FD0,#E3D4FF,#5A2FD0)}
-.pc-pill.t-legendary,.pc-dot.t-legendary{background:linear-gradient(110deg,#B07A08,#FFF4C8,#B07A08)}
-.pc-pill.t-mythic,.pc-dot.t-mythic{background:linear-gradient(110deg,#FF6FD8,#7AA2FF,#6FF2FF,#9CFFB0,#FFE27A)}
-.pc-pill.t-epic{color:#1E0E4A}
+.pc-pill{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:4px;transform:skewX(-8deg);font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1b1206}
+.pc-pill.t-common,.pc-dot.t-common{background:#F3EEE2;color:#17171C;box-shadow:inset 0 0 0 1.5px #17171C}
+.pc-pill.t-rare,.pc-dot.t-rare{background:#1F4FCF;color:#fff}
+.pc-pill.t-epic,.pc-dot.t-epic{background:#CF2E25;color:#fff}
+.pc-pill.t-legendary,.pc-dot.t-legendary{background:linear-gradient(110deg,#7C5A10,#E9C766,#A57A17,#FFF1BE,#B58A26);color:#17171C}
+.pc-pill.t-mythic,.pc-dot.t-mythic{background:linear-gradient(110deg,#F7A8D8,#A9C1FF,#9FF2F0,#C9FFB6,#FFF0A0,#FFB9A0);color:#17171C}
 .pc-info p{margin:0 0 10px;font-size:13.5px;line-height:1.5}
 .pc-tiers{font-size:12.5px!important;display:flex;flex-wrap:wrap;gap:4px 14px}.pc-tiers span{white-space:nowrap}
 .pc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
@@ -1984,7 +1982,7 @@ a.ec-nm{text-decoration:none!important}
 @media (max-width:640px){.pc-acts{justify-content:center}}
 /* editor de la imagen de la carta */
 .pe{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 18px 4px}
-.pe-pv canvas{display:block;width:min(300px,62vw);aspect-ratio:5/7;border-radius:6.4%/4.57%;touch-action:none;cursor:grab;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)}
+.pe-pv canvas{display:block;width:min(300px,62vw);aspect-ratio:5/7;border-radius:3.4%/2.43%;touch-action:none;cursor:grab;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)}
 .pe-pv canvas.drag{cursor:grabbing}
 .pe-z{display:flex;align-items:center;gap:12px;width:min(320px,80vw);font-weight:700;font-size:13px}
 .pe-z input{flex:1;accent-color:var(--primary)}

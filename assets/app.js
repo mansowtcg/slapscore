@@ -2291,25 +2291,27 @@ async function viewPlayer(pid, tok) {
 }
 // ---------- Carta de jugador (serie 1) ----------
 // La media, la rareza y el rol salen de sus atributos en públicas (C.cardOf); la dibuja share.js (cardImage), la misma
-// que se exporta. Sin 5 partidas públicas, la carta está bloqueada.
-const CARD_TIER = { common: 'Común', rare: 'Rara', epic: 'Épica', legendary: 'Legendaria', mythic: 'Mítica' };
-const CARD_ROLE = { atk: 'Goleador', cre: 'Creador', def: 'Defensor', ctl: 'Conductor', fo: 'As del faceoff', all: 'Todoterreno' };
+// que se exporta. La carta va siempre en inglés y solo con medias. Sin 5 partidas públicas, está bloqueada.
+const CARD_TIER = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', mythic: 'Mythic' };
+const CARD_ROLE = { atk: 'Sniper', cre: 'Playmaker', def: 'Defender', ctl: 'Puck carrier', fo: 'Faceoff ace', all: 'All-rounder' };
+const CARD_ATTR = { atk: 'Attack', cre: 'Creation', def: 'Defence', ctl: 'Control', fo: 'Faceoffs' };
+const EN1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), EN2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function cardData(P, attr) {
   const k = C.cardOf(attr); if (!k) return null;
-  const a = P._a, meta = P.meta || {}, gp = a.gp || 1, rk = meta.rk || null;
-  return { n: P.n, id: P.id, ...k, tierL: t(CARD_TIER[k.tier]), roleL: t(CARD_ROLE[k.role]), attr: C.ATTRS.map(([key, l]) => [t(l), attr[key]]),
-    rk, rankName: rk ? meta.rank || (C.parseRank(rk) || {}).name || '' : '', mmr: rk ? meta.mmr : null,
-    rows: [[t('Nota media'), fmtR(a.rs / gp)], [t('Partidos'), int(a.gp)], [t('Victorias'), pct(a.w / gp)], [t('Goles por partido'), dec(a.g / gp, 2)], [t('Asistencias por partido'), dec(a.as / gp, 2)], rk && meta.mmr != null ? ['MMR', int(meta.mmr)] : ['MVP', int(a.mvp)]],
-    ed: `${t('Serie 1')} · ${new Intl.DateTimeFormat(LOC, { month: 'short', year: 'numeric' }).format(new Date())}` };
+  const a = P._a, meta = P.meta || {}, gp = a.gp || 1, rk = meta.rk || null, pc = (x) => Math.round(x * 100) + '%';
+  return { n: P.n, id: P.id, ovr: k.ovr, tier: k.tier, tierL: CARD_TIER[k.tier], role: CARD_ROLE[k.role], attr: C.ATTRS.map(([key]) => [CARD_ATTR[key], attr[key]]),
+    rk, rankName: rk ? meta.rank || (C.parseRank(rk) || {}).name || '' : '', mmr: rk && meta.mmr != null ? Math.round(meta.mmr) : null,
+    rows: [['Avg rating', EN1.format(Math.round((a.rs / gp) * 10) / 10)], ['Win rate', pc(a.w / gp)], ['Goals / game', EN2.format(a.g / gp)], ['Assists / game', EN2.format(a.as / gp)], ['Saves / game', EN2.format(a.sv / gp)], ['MVP rate', pc(a.mvp / gp)]],
+    ed: `Series 1 · ${new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date())}` };
 }
 function cardBand(P, card) {
   if (!card) return `<section class="card in pc-band pc-lock"><span class="pc-lk" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><div><h3>${esc(t('Carta de jugador'))}</h3><p class="muted">${esc(t('Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.'))}</p></div></section>`;
   return `<section class="card in pc-band" aria-labelledby="pc-h">
     <div class="pc-stage"><div class="pc-tilt t-${card.tier}" id="pc-tilt"><div class="pc-ph sk"></div></div></div>
     <div class="pc-info"><h3 id="pc-h">${esc(t('Carta de jugador'))}</h3>
-      <div class="pc-sum"><span class="pc-pill t-${card.tier}">${esc(card.tierL)}</span><b class="pc-ovr">${card.ovr}</b><span class="muted">${esc(card.roleL)}</span></div>
+      <div class="pc-sum"><span class="pc-pill t-${card.tier}">★ ${esc(card.tierL)}</span><b class="pc-ovr">${card.ovr}</b><span class="muted">${esc(card.role)}</span></div>
       <p class="muted">${esc(t('La media sale de sus atributos en partidas públicas: {a} el mejor, {b} el segundo y {c} el resto. Cambia con cada partido.', { a: pct(0.5), b: pct(0.3), c: pct(0.2) }).replace(/(\d) %/g, '$1\u00a0%'))}</p>
-      <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(t(CARD_TIER[k]))}\u00a0${m ? m + '+' : '&lt;\u00a062'}</span>`).join(' ')}</p>
+      <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(CARD_TIER[k])}\u00a0${m ? m + '+' : '&lt;\u00a062'}</span>`).join(' ')}</p>
       <p class="muted">${esc(t('Con «Personalizar» puedes ponerle una captura de tu jugador con su skin.'))}</p>
       <div class="pc-acts"><button class="btn primary" type="button" id="pc-exp">${ICON.install}${esc(t('Exportar carta'))}</button><button class="btn" type="button" id="pc-edit">${esc(t('Personalizar'))}</button></div></div>
   </section>`;
