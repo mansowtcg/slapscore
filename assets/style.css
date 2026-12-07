@@ -1984,6 +1984,14 @@ a.ec-nm{text-decoration:none!important}
 .pe{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 18px 4px}
 .pe-pv canvas{display:block;width:min(300px,62vw);aspect-ratio:5/7;border-radius:3.4%/2.43%;touch-action:none;cursor:grab;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)}
 .pe-pv canvas.drag{cursor:grabbing}
+.pe-pv{position:relative}
+.pe-busy{position:absolute;inset:auto 10px 12px;display:flex;align-items:center;justify-content:center;gap:9px;padding:9px 12px;border-radius:999px;background:rgba(10,12,18,.82);color:#fff;font-weight:700;font-size:13px;backdrop-filter:blur(4px)}
+.pe-busy[hidden]{display:none}
+.pe-busy .spin{width:15px;height:15px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .8s linear infinite}
+.pe-mode{display:inline-flex;padding:3px;border-radius:999px;background:var(--surface-3);gap:2px}
+.pe-mode[hidden]{display:none}
+.pe-mode button{border:0;background:none;color:var(--muted);font:inherit;font-weight:700;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer}
+.pe-mode button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .pe-z{display:flex;align-items:center;gap:12px;width:min(320px,80vw);font-weight:700;font-size:13px}
 .pe-z input{flex:1;accent-color:var(--primary)}
 .pe-note{margin:0;font-size:12.5px;text-align:center;max-width:360px;line-height:1.45}

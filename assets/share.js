@@ -396,6 +396,12 @@ const FOIL = {
   mythic: ['#F7A8D8', '#A9C1FF', '#9FF2F0', '#C9FFB6', '#FFF0A0', '#FFB9A0', '#E3A8FF'],
 };
 export const CARD_PHOTO = { x: 64, y: 64, w: CW - 128, h: 760 };   // ventana de la imagen (coordenadas de la carta)
+// Skin recortada (o.cut): de pie sobre el hielo, centrada en pos.x, con los pies en pos.y y su zoom (z de 0,6 a 2,5)
+export function cutBox(img, pos, wx, wy, ww, wh) {
+  const z = Math.max(0.6, Math.min(2.5, (pos && pos.z) || 1)), s = Math.min((wh * 0.96) / img.height, (ww * 0.92) / img.width) * z, w = img.width * s, h = img.height * s;
+  const px = pos && pos.x != null ? pos.x : 0.5, py = pos && pos.y != null ? pos.y : 0.5, bottom = wy + wh + 24 + (py - 0.5) * wh * 0.8;
+  return { x: wx + ww * px - w / 2, y: bottom - h, w, h };
+}
 // números «al azar» pero siempre los mismos para un jugador (grano del papel, marcas de patines)
 function seeded(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h >>>= 0) % 10000) / 10000; }; }
 function foil(c, stops, x0, y0, x1, y1) { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col)); return g; }
@@ -417,7 +423,7 @@ function caps(c, txt, x, y, size, color, align = 'left', weight = 800, track = 0
 export async function cardImage(o, X, cv) {
   await loadFonts();
   cv = cv || document.createElement('canvas'); cv.width = CW; cv.height = CH; const c = cv.getContext('2d');
-  const tier = o.tier in CARD_INK ? o.tier : 'common', ink = CARD_INK[tier], fl = FOIL[tier] || null, rnd = seeded(o.id), photo = o.photo || null;
+  const tier = o.tier in CARD_INK ? o.tier : 'common', ink = CARD_INK[tier], fl = FOIL[tier] || null, rnd = seeded(o.id), photo = o.photo || null, cut = !!(photo && o.cut);
   const rank = await loadImg(X.rankSrc(o.rk));
   c.clearRect(0, 0, CW, CH);
   c.save(); rr(c, 0, 0, CW, CH, 34); c.clip();
@@ -436,7 +442,7 @@ export async function cardImage(o, X, cv) {
   // ventana: la imagen del jugador o el hielo con la telaraña
   const Wn = CARD_PHOTO;
   c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip();
-  if (photo) {
+  if (photo && !cut) {
     const b = photoBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h); c.drawImage(photo, b.x, b.y, b.w, b.h);
     const sh = c.createLinearGradient(0, Wn.y, 0, Wn.y + 240); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh; c.fillRect(Wn.x, Wn.y, Wn.w, 240);
   } else {
@@ -447,7 +453,20 @@ export async function cardImage(o, X, cv) {
       const cx = Wn.x + rnd() * Wn.w, cy = Wn.y + rnd() * Wn.h, r = 120 + rnd() * 700, a = rnd() * Math.PI * 2, len = 0.08 + rnd() * 0.25;
       c.strokeStyle = `rgba(120,150,180,${0.12 + rnd() * 0.22})`; c.lineWidth = 0.8 + rnd() * 1.8; c.beginPath(); c.arc(cx, cy, r, a, a + len); c.stroke();
     }
-    // línea roja central, línea azul y círculo de faceoff
+    if (cut) {
+      // detrás de la skin, un círculo de puntos de imprenta que se hacen pequeños hacia fuera, y la línea roja
+      const hx = CW / 2, hy = 420, HR = 330;
+      c.fillStyle = 'rgba(207,46,37,.38)'; c.fillRect(Wn.x, 600, Wn.w, 10);
+      c.fillStyle = ink; c.globalAlpha = ink === BLACK ? 0.55 : 0.75;
+      for (let y = hy - HR, row = 0; y < hy + HR; y += 16, row++) for (let x = hx - HR + (row % 2 ? 8 : 0); x < hx + HR; x += 16) {
+        const d = Math.hypot(x - hx, y - hy) / HR; if (d >= 1) continue;
+        c.beginPath(); c.arc(x, y, 6.5 * Math.pow(1 - d, 0.7), 0, Math.PI * 2); c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  if (!photo) {
+    // línea roja central y círculo de faceoff
     c.fillStyle = 'rgba(207,46,37,.38)'; c.fillRect(Wn.x, 446, Wn.w, 10);
     c.strokeStyle = 'rgba(207,46,37,.7)'; c.lineWidth = 6; c.beginPath(); c.arc(CW / 2, 451, 222, 0, Math.PI * 2); c.stroke();
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(CW / 2 + sx * 70, 451 + sy * 211); c.lineTo(CW / 2 + sx * 70, 451 + sy * 246); c.stroke(); }
@@ -455,6 +474,16 @@ export async function cardImage(o, X, cv) {
   }
   c.restore();
   c.strokeStyle = BLACK; c.lineWidth = 4; c.strokeRect(Wn.x, Wn.y, Wn.w, Wn.h);
+  if (cut) {
+    // la skin, con su sombra en el hielo; puede asomar un poco por encima del marco
+    const b = cutBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h);
+    c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip();
+    c.fillStyle = 'rgba(20,40,70,.28)'; c.beginPath(); c.ellipse(b.x + b.w / 2, b.y + b.h - b.h * 0.04, b.w * 0.36, Math.max(10, b.h * 0.035), 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.save(); c.beginPath(); c.rect(Wn.x + 2, PY + 14, Wn.w - 4, Wn.y + Wn.h - PY - 16); c.clip();
+    c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = 14; c.shadowOffsetX = 6; c.shadowOffsetY = 8;
+    c.drawImage(photo, b.x, b.y, b.w, b.h); c.restore();
+  }
   // telaraña impresa: anillos finos, relleno en tramado de puntos y contorno de tinta
   const radar = (cx, cy, R, t, onIce) => {
     const n = o.attr.length, pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };

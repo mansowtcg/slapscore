@@ -59,6 +59,8 @@ self.addEventListener('fetch', (e) => {
   if (url.searchParams.has('b')) { e.respondWith(cacheFirst(req, SHELL)); return; }
   // Logos de rango: al momento desde la copia y se renuevan por detrás
   if (path.includes('/assets/ranks/') && path.endsWith('.png')) { e.respondWith(staleWhileRevalidate(req, e)); return; }
+  // El recorte de la skin (modelo y motor, ~16 MB): solo la caché normal del navegador
+  if (path.startsWith('/assets/models/') || path.startsWith('/assets/vendor/ort/')) return;
   // Todo lo demás (iconos...): red primero, copia para usar sin conexión
   e.respondWith(networkFirst(req, SHELL));
 });
