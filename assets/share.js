@@ -381,3 +381,97 @@ export async function tournamentImage(o, X) {
   c.fillText(X.t('{n} partidos con las notas de SlapScore · eurocups.live', { n: X.int((D.gm || []).length) }), W / 2, 1160);
   return cv;
 }
+
+// ---------- Carta de jugador (serie 1), tipo Tops: 1000×1400 ----------
+// o: { n, id, ovr, tier, roleL, tierL, attr: [[etiqueta, valor 0-100 | null]] (orden de C.ATTRS), rows: [[etiqueta, valor]],
+//      rk, rankName, mmr, ed }. La media, la rareza y el rol salen de C.cardOf (core.js).
+const CW = 1000, CH = 1400;
+const CARD_PAL = {
+  common: { m: ['#5E4331', '#D6A57A', '#7A5740', '#F0C9A2', '#5E4331'], acc: '#E9B98C', bg: ['#2A1E16', '#120C08'], ink: '#2A1A0E' },
+  rare: { m: ['#56677C', '#E9F1FA', '#8496AD', '#FFFFFF', '#56677C'], acc: '#BFD6F0', bg: ['#1A2433', '#0A0F17'], ink: '#14202E' },
+  epic: { m: ['#3B1A92', '#B892FF', '#5A2FD0', '#E3D4FF', '#3B1A92'], acc: '#C3A3FF', bg: ['#221640', '#0C0819'], ink: '#1E0E4A' },
+  legendary: { m: ['#7A5000', '#FFE28A', '#B07A08', '#FFF4C8', '#7A5000'], acc: '#FFD45C', bg: ['#2D2108', '#110C02'], ink: '#3A2800' },
+  mythic: { m: ['#FF6FD8', '#7AA2FF', '#6FF2FF', '#9CFFB0', '#FFE27A', '#FF8A7A', '#FF6FD8'], acc: '#8EF4FF', bg: ['#151B3D', '#06081A'], ink: '#0B1030', holo: true },
+};
+// números «al azar» pero siempre los mismos para un jugador (destellos de la carta mítica)
+function seeded(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h >>>= 0) % 10000) / 10000; }; }
+function metal(c, P, x0, y0, x1, y1) {
+  const g = c.createLinearGradient(x0, y0, x1, y1); P.m.forEach((col, i) => g.addColorStop(i / (P.m.length - 1), col)); return g;
+}
+export async function cardImage(o, X) {
+  await loadFonts();
+  const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; const c = cv.getContext('2d');
+  const P = CARD_PAL[o.tier] || CARD_PAL.common, rnd = seeded(o.id);
+  const rank = await loadImg(X.rankSrc(o.rk));
+  // marco metálico (en la mítica, tornasolado) y fondo
+  c.save(); rr(c, 0, 0, CW, CH, 64); c.clip();
+  c.fillStyle = metal(c, P, 0, 0, CW, CH); c.fillRect(0, 0, CW, CH);
+  if (!P.holo) { const sh = c.createLinearGradient(0, 0, CW, CH * 0.6); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(0.7, 'rgba(0,0,0,.18)'); c.fillStyle = sh; c.fillRect(0, 0, CW, CH); }
+  const IX = 26, IY = 26, IW = CW - 52, IH = CH - 52;
+  c.save(); rr(c, IX, IY, IW, IH, 44); c.clip();
+  const bg = c.createLinearGradient(0, IY, 0, IY + IH); bg.addColorStop(0, P.bg[0]); bg.addColorStop(1, P.bg[1]); c.fillStyle = bg; c.fillRect(IX, IY, IW, IH);
+  // luz del color de la rareza detrás de la telaraña
+  const glow = c.createRadialGradient(CW / 2, 680, 20, CW / 2, 680, 520); glow.addColorStop(0, P.acc + '55'); glow.addColorStop(1, P.acc + '00'); c.fillStyle = glow; c.fillRect(IX, IY, IW, IH);
+  // círculo de faceoff de la pista, de fondo
+  c.strokeStyle = P.acc + '1F'; c.lineWidth = 8; c.beginPath(); c.arc(CW / 2, 692, 290, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 6; for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(CW / 2 + sx * 70, 692 + sy * 286); c.lineTo(CW / 2 + sx * 70, 692 + sy * 326); c.stroke(); c.beginPath(); c.moveTo(CW / 2 + sx * 286, 692 + sy * 50); c.lineTo(CW / 2 + sx * 326, 692 + sy * 50); c.stroke(); }
+  // rayas diagonales muy suaves
+  c.strokeStyle = 'rgba(255,255,255,.025)'; c.lineWidth = 2; for (let x = -CH; x < CW; x += 26) { c.beginPath(); c.moveTo(x, IY + IH); c.lineTo(x + CH, IY); c.stroke(); }
+  // mítica: destellos
+  if (P.holo) for (let i = 0; i < 26; i++) { const x = IX + 30 + rnd() * (IW - 60), y = IY + 30 + rnd() * (IH - 60), s = 4 + rnd() * 10; c.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.5})`; c.beginPath(); c.moveTo(x, y - s); c.quadraticCurveTo(x, y, x + s, y); c.quadraticCurveTo(x, y, x, y + s); c.quadraticCurveTo(x, y, x - s, y); c.quadraticCurveTo(x, y, x, y - s); c.fill(); }
+  c.restore();
+  c.strokeStyle = P.acc + '66'; c.lineWidth = 3; rr(c, IX + 12, IY + 12, IW - 24, IH - 24, 34); c.stroke();
+  // media y rol
+  c.textAlign = 'left'; c.font = F(800, 176, true); c.fillStyle = metal(c, P, 70, 60, 300, 230);
+  c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 18; c.shadowOffsetY = 6; c.fillText(String(o.ovr), 72, 214); c.shadowColor = 'transparent';
+  fit(c, o.roleL.toLocaleUpperCase(X.loc), 78, 262, 420, 800, 34, 'left', P.acc);
+  // rango
+  if (rank) c.drawImage(rank, CW - 78 - 158, 58, 158, 158);
+  fit(c, o.rk ? `${o.rankName}${o.mmr != null ? ' · ' + X.int(o.mmr) + ' MMR' : ''}` : X.t('Sin rango'), CW - 80, 254, 380, 700, 28, 'right', o.rk ? '#fff' : COL.muted);
+  // nombre
+  const ln = c.createLinearGradient(80, 0, CW - 80, 0); ln.addColorStop(0, P.acc + '00'); ln.addColorStop(0.5, P.acc + 'CC'); ln.addColorStop(1, P.acc + '00');
+  c.fillStyle = ln; c.fillRect(80, 290, CW - 160, 3);
+  fit(c, o.n, CW / 2, 372, 840, 800, 78, 'center', '#fff');
+  // telaraña de atributos
+  const cx = CW / 2, cy = 692, R = 165, n = o.attr.length;
+  const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };
+  const poly = (f) => { c.beginPath(); for (let i = 0; i < n; i++) { const [x, y] = f(i); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
+  c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.14)';
+  for (const v of [0.25, 0.5, 0.75, 1]) { poly((i) => pt(i, v)); c.stroke(); }
+  for (let i = 0; i < n; i++) { const [x, y] = pt(i, 1); c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke(); }
+  const val = (i) => Math.max(0.06, (o.attr[i][1] ?? 0) / 100);
+  poly((i) => pt(i, val(i))); c.fillStyle = P.acc + '4D'; c.fill(); c.lineWidth = 6; c.strokeStyle = P.acc; c.lineJoin = 'round'; c.stroke();
+  for (let i = 0; i < n; i++) { const [x, y] = pt(i, val(i)); c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 4; c.strokeStyle = P.acc; c.stroke(); }
+  // nombre y valor de cada atributo
+  for (let i = 0; i < n; i++) {
+    const [x, y] = pt(i, 1.27), [l, v] = o.attr[i], top = i === 0;
+    const vy = top ? y - 2 : y + 22, ly = top ? y - 50 : y + 52;
+    c.font = F(800, 50, true); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(v == null ? '–' : String(v), x, vy);
+    fit(c, l.toLocaleUpperCase(X.loc), x, ly, 200, 800, 24, 'center', 'rgba(255,255,255,.7)');
+  }
+  // estadísticas, como en los Tops
+  const TX = 64, TY = 938, TW = CW - 128, RH = 56, rows = o.rows.slice(0, 6);
+  c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, TX, TY, TW, RH * rows.length, 22); c.fill();
+  c.save(); rr(c, TX, TY, TW, RH * rows.length, 22); c.clip();
+  rows.forEach(([l, v], i) => {
+    const y = TY + i * RH;
+    if (i % 2 === 0) { c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(TX, y, TW, RH); }
+    fit(c, l, TX + 28, y + 38, TW - 260, 700, 30, 'left', 'rgba(255,255,255,.78)');
+    c.font = F(800, 42, true); c.fillStyle = '#fff'; c.textAlign = 'right'; c.fillText(v, TX + TW - 28, y + 41);
+  });
+  c.restore();
+  c.strokeStyle = P.acc + '40'; c.lineWidth = 2; rr(c, TX, TY, TW, RH * rows.length, 22); c.stroke();
+  // pie: marca, rareza y serie
+  const FY = 1326;
+  c.fillStyle = 'rgba(255,255,255,.16)'; rr(c, 70, FY - 34, 46, 46, 13); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(93, FY - 11, 13, 7.5, 0, 0, Math.PI * 2); c.fill();
+  c.font = F(800, 32); c.textAlign = 'left'; c.fillStyle = '#fff'; c.fillText('SlapScore', 128, FY);
+  const tl = o.tierL.toLocaleUpperCase(X.loc); c.font = F(800, 26); const tw = c.measureText(tl).width + 44;
+  c.fillStyle = metal(c, P, CW / 2 - tw / 2, 0, CW / 2 + tw / 2, 0); rr(c, CW / 2 - tw / 2, FY - 36, tw, 48, 24); c.fill();
+  c.fillStyle = P.ink; c.textAlign = 'center'; c.fillText(tl, CW / 2, FY - 3);
+  fit(c, o.ed, CW - 70, FY, 250, 600, 24, 'right', 'rgba(255,255,255,.6)');
+  // mítica: brillo tornasolado por encima de todo
+  if (P.holo) { c.globalCompositeOperation = 'soft-light'; c.globalAlpha = 0.35; c.fillStyle = metal(c, P, 0, 0, CW, CH); c.fillRect(0, 0, CW, CH); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  c.restore();
+  return cv;
+}

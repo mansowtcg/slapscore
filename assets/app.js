@@ -2117,15 +2117,20 @@ async function matchObsSheet(m) {
 }
 // La dirección que sale en las imágenes: la de la web (ajuste «home»), aunque se generen desde otra (pruebas, robot)
 function siteHost() { try { return new URL(S.settings.home).host || location.host; } catch { return location.host; } }
+// Lo que necesitan las imágenes de share.js (textos, formatos, logos de rango)
+function shareX(kind, obj) {
+  const X = { t, lang: LANG, loc: LOC, pct, teamL: TEAM_LETTER, host: siteHost(), fmtR, int, resLetter, typeLabel, region: regionLabel,
+    date: (ms) => `${shortDate(ms)} · ${DF_TIME.format(new Date(ms))}`, statLine: statPlain, rankSrc: (rk) => rk ? officialSrc(rk, 128) : null, rankName: (rk) => (C.parseRank(rk) || {}).name || '',
+    endLabel: kind === 'match' ? endLabel(obj.endReason, obj.ot) + (obj.per ? ' · ' + obj.per.map((x) => `${x.score.home}-${x.score.away}`).join(' · ') : '') : '' };
+  X.day = (ms) => shortDate(ms);
+  return X;
+}
 async function shareImage(kind, obj, fname) {
   openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Compartir imagen'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div><div class="share-pv" id="sh-pv"><div class="sk" style="width:100%;aspect-ratio:4/5"></div></div><div class="sheet-f" id="sh-f"></div>`, 'share-sheet');
   try {
     const Sh = await import('./share.js');
-    const X = { t, lang: LANG, loc: LOC, pct, teamL: TEAM_LETTER, host: siteHost(), fmtR, int, resLetter, typeLabel, region: regionLabel,
-      date: (ms) => `${shortDate(ms)} · ${DF_TIME.format(new Date(ms))}`, statLine: statPlain, rankSrc: (rk) => rk ? officialSrc(rk, 128) : null, rankName: (rk) => (C.parseRank(rk) || {}).name || '',
-      endLabel: kind === 'match' ? endLabel(obj.endReason, obj.ot) + (obj.per ? ' · ' + obj.per.map((x) => `${x.score.home}-${x.score.away}`).join(' · ') : '') : '' };
-    X.day = (ms) => shortDate(ms);
-    const cv = kind === 'tournament' ? await Sh.tournamentImage(obj, X) : kind === 'match' ? await Sh.matchImage(obj, X) : kind === 'week' || kind === 'month' ? await Sh.awardImage(kind, obj, X) : kind === 'summary' ? await Sh.summaryImage(obj, X) : kind === 'recap' ? await Sh.recapImage(obj, X) : await Sh.profileImage(obj, X);
+    const X = shareX(kind, obj);
+    const cv = kind === 'card' ? await Sh.cardImage(obj, X) : kind === 'tournament' ? await Sh.tournamentImage(obj, X) : kind === 'match' ? await Sh.matchImage(obj, X) : kind === 'week' || kind === 'month' ? await Sh.awardImage(kind, obj, X) : kind === 'summary' ? await Sh.summaryImage(obj, X) : kind === 'recap' ? await Sh.recapImage(obj, X) : await Sh.profileImage(obj, X);
     const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
     if (!$('#sh-pv')) return;
     const url = URL.createObjectURL(blob), file = new File([blob], fname, { type: 'image/png' });
@@ -2212,6 +2217,7 @@ async function viewPlayer(pid, tok) {
   let attr = null;
   if (!cus && AT && AT.n > 1 && a.gp >= 5) { const raw = C.attrRaw(a); attr = {}; for (const [k] of C.ATTRS) attr[k] = C.percentile(AT.q[k], raw[k]); }
   const avgR = a.gp ? a.rs / a.gp : 0;
+  const card = cardData(P, attrOf(P._a, AT));   // la carta sale siempre de las partidas públicas
   const season = meta.season ? ' · ' + esc(String(meta.season).replace(/^season/i, t('Temporada') + ' ')) : '';
   const curRank = meta.rk ? `<div class="rank-c">${rank(meta.rk, 56)}<div><div class="k">${esc(t('Rango actual'))}</div><div class="nm">${esc(meta.rank || C.parseRank(meta.rk)?.name || '')}</div><div class="pts"><b>${int(meta.mmr)}</b> MMR${season}${meta.rmp != null ? ' · ' + esc(pl(meta.rmp, 'partida', 'partidas')) : ''}</div></div></div>`
     : `<div class="rank-c"><svg width="56" height="56" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2.5 35.5 11.5v17L20 37.5 4.5 28.5v-17Z" fill="none" stroke="var(--line-2)" stroke-width="1.6" stroke-dasharray="3 3"/></svg><div><div class="k">${esc(t('Rango actual'))}</div><div class="nm">${esc(meta.unr ? t('Sin clasificar') : t('Sin consultar'))}</div><div class="pts">${esc(meta.unr ? t('No ha jugado clasificatorias esta temporada') : t('El robot aún no ha mirado su rango'))}</div></div></div>`;
@@ -2234,6 +2240,8 @@ async function viewPlayer(pid, tok) {
       ${modeSwitch(P, mode)}
       <div class="strip"><div><b>${int(a.gp)}</b><span>${esc(t('Partidos'))}</span></div><div><b>${a.w}-${a.l}${a.d ? '-' + a.d : ''}</b><span>${esc(a.d ? t('V-D-E') : t('V-D'))}</span></div><div><b>${pct(a.gp ? a.w / a.gp : 0)}</b><span>${esc(t('Victorias'))}</span></div><div><b>${int(a.mvp)}</b><span>MVP</span></div><div><b>${int(a.g)}</b><span>${esc(t('Goles'))}</span></div><div><b>${int(a.as)}</b><span>${esc(t('Asistencias'))}</span></div></div>
     </section>
+    <div style="height:16px"></div>
+    ${cardBand(P, card)}
     <div style="height:16px"></div>
     <div class="layout half">
       <div class="col">
@@ -2270,6 +2278,7 @@ async function viewPlayer(pid, tok) {
   $$('[data-sum]', MAIN).forEach((b) => b.addEventListener('click', () => shareSummary(b.getAttribute('data-sum'), P, games, !cus)));
   $$('[data-recap]', MAIN).forEach((b) => b.addEventListener('click', () => shareRecap(b.getAttribute('data-recap'), P, games, !cus)));
   const pf = $('#p-float'); if (pf) pf.addEventListener('click', () => floatOverlay(P, { ...OV_DEF, l: LANG, m: mode === 'cus' ? 'cus' : 'pub' }));
+  if (card) drawCard(card);
   $('#p-shimg').addEventListener('click', () => shareImage('profile', { ...P, _g: games, _a: a, _mode: mode }, `slapscore-${String(P.n).replace(/[^\p{L}\p{N}_-]+/gu, '') || P.id}.png`));
   drawStats(); drawHist(P, games, a);
   // su equipo de la EUSL, si su nombre en la liga coincide con este jugador
@@ -2279,6 +2288,47 @@ async function viewPlayer(pid, tok) {
     const x = (E.teams || {})[r[0]] || {}, lg = (E.leagues || {})[r[1]] || '';
     tg.insertAdjacentHTML('beforeend', `<a class="pill eu-pill" href="#eusl" title="${esc(t('Juega en la EUSL'))}">${x.logo ? `<img src="${esc(x.logo)}" width="16" height="16" alt="" referrerpolicy="no-referrer" data-fb="rm">` : ''}EUSL ${esc(lg)} · ${esc(x.n || '?')}</a>`);
   }).catch(() => {});
+}
+// ---------- Carta de jugador (serie 1) ----------
+// La media, la rareza y el rol salen de sus atributos en públicas (C.cardOf); la dibuja share.js (cardImage), la misma
+// que se exporta. Sin 5 partidas públicas, la carta está bloqueada.
+const CARD_TIER = { common: 'Común', rare: 'Rara', epic: 'Épica', legendary: 'Legendaria', mythic: 'Mítica' };
+const CARD_ROLE = { atk: 'Goleador', cre: 'Creador', def: 'Defensor', ctl: 'Conductor', fo: 'As del faceoff', all: 'Todoterreno' };
+function cardData(P, attr) {
+  const k = C.cardOf(attr); if (!k) return null;
+  const a = P._a, meta = P.meta || {}, gp = a.gp || 1, rk = meta.rk || null;
+  return { n: P.n, id: P.id, ...k, tierL: t(CARD_TIER[k.tier]), roleL: t(CARD_ROLE[k.role]), attr: C.ATTRS.map(([key, l]) => [t(l), attr[key]]),
+    rk, rankName: rk ? meta.rank || (C.parseRank(rk) || {}).name || '' : '', mmr: rk ? meta.mmr : null,
+    rows: [[t('Nota media'), fmtR(a.rs / gp)], [t('Partidos'), int(a.gp)], [t('Victorias'), pct(a.w / gp)], [t('Goles por partido'), dec(a.g / gp, 2)], [t('Asistencias por partido'), dec(a.as / gp, 2)], rk && meta.mmr != null ? ['MMR', int(meta.mmr)] : ['MVP', int(a.mvp)]],
+    ed: `${t('Serie 1')} · ${new Intl.DateTimeFormat(LOC, { month: 'short', year: 'numeric' }).format(new Date())}` };
+}
+function cardBand(P, card) {
+  if (!card) return `<section class="card in pc-band pc-lock"><span class="pc-lk" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><div><h3>${esc(t('Carta de jugador'))}</h3><p class="muted">${esc(t('Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.'))}</p></div></section>`;
+  return `<section class="card in pc-band" aria-labelledby="pc-h">
+    <div class="pc-stage"><div class="pc-tilt t-${card.tier}" id="pc-tilt"><div class="pc-ph sk"></div></div></div>
+    <div class="pc-info"><h3 id="pc-h">${esc(t('Carta de jugador'))}</h3>
+      <div class="pc-sum"><span class="pc-pill t-${card.tier}">${esc(card.tierL)}</span><b class="pc-ovr">${card.ovr}</b><span class="muted">${esc(card.roleL)}</span></div>
+      <p class="muted">${esc(t('La media sale de sus atributos en partidas públicas: {a} el mejor, {b} el segundo y {c} el resto. Cambia con cada partido.', { a: pct(0.5), b: pct(0.3), c: pct(0.2) }).replace(/(\d) %/g, '$1\u00a0%'))}</p>
+      <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(t(CARD_TIER[k]))}\u00a0${m ? m + '+' : '&lt;\u00a062'}</span>`).join(' ')}</p>
+      <button class="btn primary" type="button" id="pc-exp">${ICON.install}${esc(t('Exportar carta'))}</button></div>
+  </section>`;
+}
+async function drawCard(card) {
+  const box = $('#pc-tilt'); if (!box) return;
+  let cv;
+  try { cv = await (await import('./share.js')).cardImage(card, shareX('card', card)); } catch { box.innerHTML = ''; return; }
+  if (!box.isConnected) return;
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', t('Carta de {n}', { n: card.n }));
+  box.innerHTML = ''; box.appendChild(cv);
+  // se inclina hacia donde está el ratón (o el dedo) con un brillo encima
+  const move = (e) => {
+    const r = box.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    box.style.setProperty('--ry', ((x - 0.5) * 16).toFixed(2) + 'deg'); box.style.setProperty('--rx', ((0.5 - y) * 16).toFixed(2) + 'deg');
+    box.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); box.style.setProperty('--my', (y * 100).toFixed(1) + '%'); box.classList.add('on');
+  };
+  const reset = () => { box.classList.remove('on'); box.style.removeProperty('--rx'); box.style.removeProperty('--ry'); };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { box.addEventListener('pointermove', move); box.addEventListener('pointerleave', reset); box.addEventListener('pointercancel', reset); }
+  const exp = $('#pc-exp'); if (exp) exp.addEventListener('click', () => shareImage('card', card, `slapscore-card-${String(card.n).replace(/[^\p{L}\p{N}_-]+/gu, '') || card.id}.png`));
 }
 async function adminFollow(pid, follow, btn) {
   btn.disabled = true;
