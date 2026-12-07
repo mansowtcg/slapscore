@@ -2383,7 +2383,10 @@ async function cardEditor(card, init) {
       <p class="muted pe-note">${esc(t('Arrastra la imagen para colocarla. Se queda solo en este dispositivo y sale en la carta que exportes: los demás no la ven.'))}</p></div>
     <div class="sheet-f pe-f"><button class="btn" type="button" id="pe-pick">${esc(t('Cambiar imagen'))}</button>${cardPhotoGet(card.id) ? `<button class="btn" type="button" id="pe-rm">${esc(t('Quitar imagen'))}</button>` : ''}<button class="btn primary" type="button" id="pe-ok">${esc(t('Guardar'))}</button></div>`);
   const Sh = await import('./share.js'), X = shareX('card', card), cv = $('#pe-cv', ovl), zr = $('#pe-z', ovl), mode = $('#pe-mode', ovl), busy = $('#pe-busy', ovl);
-  const render = () => Sh.cardImage({ ...card, photo: im, cut: st.cut, pos: st }, X, cv);
+  // mientras cambia el zoom, la skin recortada se dibuja a media resolución; al soltar, en buena
+  let fast = false, slow = 0;
+  const render = () => Sh.cardImage({ ...card, photo: im, cut: st.cut, pos: st, fast }, X, cv);
+  const zoomed = () => { fast = st.cut; draw(); clearTimeout(slow); slow = setTimeout(() => { fast = false; draw(); }, 220); };
   // se redibuja como mucho una vez por fotograma
   let queued = false;
   const draw = () => { if (queued) return; queued = true; requestAnimationFrame(async () => { queued = false; await render(); }); };
@@ -2421,8 +2424,8 @@ async function cardEditor(card, init) {
   });
   const end = () => { drag = null; cv.classList.remove('drag'); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  zr.addEventListener('input', () => { st.z = Number(zr.value) || 1; draw(); });
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); st.z = Math.max(+zr.min, Math.min(+zr.max, st.z - e.deltaY * 0.0015)); zr.value = st.z; draw(); }, { passive: false });
+  zr.addEventListener('input', () => { st.z = Number(zr.value) || 1; zoomed(); });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); st.z = Math.max(+zr.min, Math.min(+zr.max, st.z - e.deltaY * 0.0015)); zr.value = st.z; zoomed(); }, { passive: false });
   mode.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b && (b.dataset.m === 'cut') !== st.cut) use(b.dataset.m); });
   $('#pe-pick', ovl).addEventListener('click', async () => {
     const f = await pickImage(); if (!f) return;

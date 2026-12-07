@@ -396,9 +396,10 @@ const FOIL = {
   mythic: ['#F7A8D8', '#A9C1FF', '#9FF2F0', '#C9FFB6', '#FFF0A0', '#FFB9A0', '#E3A8FF'],
 };
 export const CARD_PHOTO = { x: 64, y: 64, w: CW - 128, h: 760 };   // ventana de la imagen (coordenadas de la carta)
-// Skin recortada (o.cut): de pie sobre el hielo, centrada en pos.x, con los pies en pos.y y su zoom (z de 0,6 a 2,5)
+// Skin recortada (o.cut): centrada en pos.x, con la base en pos.y y su zoom (z de 0,6 a 2,5). Por defecto la cabeza
+// se sale un poco por encima de la ventana, como en las full art de Pokémon o One Piece.
 export function cutBox(img, pos, wx, wy, ww, wh) {
-  const z = Math.max(0.6, Math.min(2.5, (pos && pos.z) || 1)), s = Math.min((wh * 0.96) / img.height, (ww * 0.92) / img.width) * z, w = img.width * s, h = img.height * s;
+  const z = Math.max(0.6, Math.min(2.5, (pos && pos.z) || 1)), s = Math.min((wh * 1.05) / img.height, (ww * 0.9) / img.width) * z, w = img.width * s, h = img.height * s;
   const px = pos && pos.x != null ? pos.x : 0.5, py = pos && pos.y != null ? pos.y : 0.5, bottom = wy + wh + 24 + (py - 0.5) * wh * 0.8;
   return { x: wx + ww * px - w / 2, y: bottom - h, w, h };
 }
@@ -410,6 +411,88 @@ export function photoBox(img, pos, wx, wy, ww, wh) {
   const z = Math.max(1, Math.min(4, (pos && pos.z) || 1)), s = Math.max(ww / img.width, wh / img.height) * z, dw = img.width * s, dh = img.height * s;
   const px = pos && pos.x != null ? pos.x : 0.5, py = pos && pos.y != null ? pos.y : 0.5;
   return { x: wx + (ww - dw) * px, y: wy + (wh - dh) * py, w: dw, h: dh };
+}
+// Pegatina troquelada (los recortes de los cromos Topps): la skin con un borde blanco, un filo del color de la rareza
+// (foil en las dos más altas) y una línea de tinta, y su sombra impresa en tramado. Se calcula una vez por imagen y
+// tamaño con la distancia de cada píxel al jugador (transformada de distancia exacta de Felzenszwalb y Huttenlocher).
+// Antes se suaviza la silueta (apertura: lo más fino que unos pocos píxeles, como un trozo de fondo que se coló en el
+// recorte, se quita) para que el troquel sea limpio. Por donde la captura corta al jugador (casi siempre por abajo) no
+// se pone borde: ahí parece que sigue por detrás.
+const STK = new WeakMap(), ST = { w: 12, t: 19, k: 22.5, dx: 13, dy: 15 };
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function edt1(g, n, out, v, z) {
+  let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+  for (let q = 1; q < n; q++) {
+    let s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) { k--; s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; out[q] = (q - v[k]) * (q - v[k]) + g[v[k]]; }
+}
+// q < 1: a menos resolución (y luego ampliada), para que el editor vaya fluido mientras se cambia el zoom
+function sticker(img, bw, bh, tier, q = 1) {
+  const w = Math.max(1, Math.round(bw * q)), h = Math.max(1, Math.round(bh * q)), key = `${w}x${h}:${tier}:${q}`;
+  let m = STK.get(img); if (!m) STK.set(img, (m = new Map()));
+  if (m.has(key)) return m.get(key);
+  if (m.size > 8) m.clear();
+  const SW = ST.w * q, STt = ST.t * q, SK = ST.k * q;
+  const P = Math.ceil(SK) + 3, Wp = w + 2 * P, Hp = h + 2 * P, N = Wp * Hp;
+  const mk = () => { const k = document.createElement('canvas'); k.width = Wp; k.height = Hp; return k; };
+  const tc = mk(), tx = tc.getContext('2d', { willReadFrequently: true }); tx.drawImage(img, P, P, w, h);
+  const A = tx.getImageData(0, 0, Wp, Hp).data;
+  // ¿la captura corta al jugador por algún lado? (de verdad: un palo o un trozo de fondo que toca el borde no cuenta)
+  const edge = (x0, y0, dx, dy, len) => { let k = 0; for (let i = 0; i < len; i++) if (A[((y0 + dy * i) * Wp + x0 + dx * i) * 4 + 3] > 128) k++; return k > len * 0.12; };
+  const cB = edge(P, P + h - 1, 1, 0, w), cT = edge(P, P, 1, 0, w), cL = edge(P, P, 0, 1, h), cR = edge(P + w - 1, P, 0, 1, h);
+  // distancias al cuadrado (columnas y luego filas)
+  const L = Math.max(Wp, Hp), g = new Float64Array(L), o = new Float64Array(L), v = new Int32Array(L), z = new Float64Array(L + 1);
+  const edt2 = (D) => {
+    for (let x = 0; x < Wp; x++) { for (let y = 0; y < Hp; y++) g[y] = D[y * Wp + x]; edt1(g, Hp, o, v, z); for (let y = 0; y < Hp; y++) D[y * Wp + x] = o[y]; }
+    for (let y = 0; y < Hp; y++) { const r = y * Wp; for (let x = 0; x < Wp; x++) g[x] = D[r + x]; edt1(g, Wp, o, v, z); for (let x = 0; x < Wp; x++) D[r + x] = o[x]; }
+  };
+  // dentro del jugador (por los lados que corta la captura, se alarga hacia fuera para no redondearlos)
+  const inside = (x, y) => {
+    if (cB && y > P + h - 1) y = P + h - 1; if (cT && y < P) y = P;
+    if (cR && x > P + w - 1) x = P + w - 1; if (cL && x < P) x = P;
+    return A[(y * Wp + x) * 4 + 3] > 127;
+  };
+  // apertura de radio r0: erosionar (lo que está a más de r0 del fondo) y volver a crecer r0
+  const r0 = Math.max(2, Math.min(12, Math.round(Math.max(w, h) * 0.011)));
+  const D = new Float64Array(N);
+  for (let y = 0, i = 0; y < Hp; y++) for (let x = 0; x < Wp; x++, i++) D[i] = inside(x, y) ? 1e20 : 0;
+  edt2(D);
+  for (let i = 0; i < N; i++) D[i] = D[i] > r0 * r0 ? 0 : 1e20;
+  edt2(D);
+  // ahora la distancia de cada píxel a la silueta suavizada es √D − r0
+  // colores: blanco papel, el filo de la rareza (foil: degradado en diagonal) y tinta
+  const W0 = [255, 253, 247], K0 = rgb(BLACK), foilC = FOIL[tier] ? FOIL[tier].map(rgb) : null, T0 = rgb(CARD_INK[tier] || BLACK);
+  const tAt = (x, y) => { if (!foilC) return T0; const u = Math.max(0, Math.min(1, (x / Wp) * 0.6 + (y / Hp) * 0.4)) * (foilC.length - 1), i = Math.min(foilC.length - 2, u | 0), f = u - i, a = foilC[i], b = foilC[i + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; };
+  const S0 = foilC ? K0 : T0, cl = (n) => (n < 0 ? 0 : n > 1 ? 1 : n);
+  const fr = new ImageData(Wp, Hp), sh = new ImageData(Wp, Hp), F = fr.data, H = sh.data, sp = 9 * q, dr = 3.4 * q;
+  for (let y = 0; y < Hp; y++) {
+    if ((cB && y > P + h - 1) || (cT && y < P)) continue;
+    const row = Math.floor(y / sp), cy = row * sp + sp / 2, ox = row % 2 ? sp / 2 : 0;
+    for (let x = 0; x < Wp; x++) {
+      if ((cL && x < P) || (cR && x > P + w - 1)) continue;
+      const i = y * Wp + x, d = Math.max(0, Math.sqrt(D[i]) - r0); if (d > SK + 1) continue;
+      const aK = cl(SK + 0.5 - d), aT = cl(STt + 0.5 - d), aW = cl(SW + 0.5 - d), T = tAt(x, y), j = i * 4;
+      for (let ch = 0; ch < 3; ch++) { const t = K0[ch] + (T[ch] - K0[ch]) * aT; F[j + ch] = t + (W0[ch] - t) * aW; }
+      F[j + 3] = aK * 255;
+      // sombra: la misma silueta, en puntos de imprenta
+      const cx = Math.floor((x - ox) / sp) * sp + ox + sp / 2, cov = cl(dr + 0.5 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy));
+      H[j] = S0[0]; H[j + 1] = S0[1]; H[j + 2] = S0[2]; H[j + 3] = aK * cov * 235;
+    }
+  }
+  // el jugador, sin lo que quedó fuera de la silueta suavizada
+  const pl = tx.getImageData(0, 0, Wp, Hp), Q = pl.data;
+  for (let i = 0; i < N; i++) { if (!Q[i * 4 + 3]) continue; const d = Math.max(0, Math.sqrt(D[i]) - r0); if (d > 0.5) Q[i * 4 + 3] *= cl(2.5 - d); }
+  tx.putImageData(pl, 0, 0);
+  const cv = mk(), cx = cv.getContext('2d'); cx.putImageData(fr, 0, 0);
+  // encima, con un poco más de contraste y color para que salte del papel
+  cx.filter = 'saturate(1.12) contrast(1.06)'; cx.drawImage(tc, 0, 0); cx.filter = 'none';
+  const sc = mk(); sc.getContext('2d').putImageData(sh, 0, 0);
+  const r = { cv, sh: sc, P: P / q, W: Wp / q, H: Hp / q, cutB: cB };
+  m.set(key, r); return r;
 }
 // texto en versalitas con espacio entre letras
 function caps(c, txt, x, y, size, color, align = 'left', weight = 800, track = 0.08, maxW = 9999) {
@@ -440,7 +523,7 @@ export async function cardImage(o, X, cv) {
   c.restore();
   c.strokeStyle = BLACK; c.lineWidth = 2; rr(c, PX + 8, PY + 8, PW - 16, PH - 16, 10); c.stroke();
   // ventana: la imagen del jugador o el hielo con la telaraña
-  const Wn = CARD_PHOTO;
+  const Wn = CARD_PHOTO, cb = cut ? cutBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h) : null;
   c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip();
   if (photo && !cut) {
     const b = photoBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h); c.drawImage(photo, b.x, b.y, b.w, b.h);
@@ -454,10 +537,16 @@ export async function cardImage(o, X, cv) {
       c.strokeStyle = `rgba(120,150,180,${0.12 + rnd() * 0.22})`; c.lineWidth = 0.8 + rnd() * 1.8; c.beginPath(); c.arc(cx, cy, r, a, a + len); c.stroke();
     }
     if (cut) {
-      // detrás de la skin, un círculo de puntos de imprenta que se hacen pequeños hacia fuera, y la línea roja
-      const hx = CW / 2, hy = 420, HR = 330;
-      c.fillStyle = 'rgba(207,46,37,.38)'; c.fillRect(Wn.x, 600, Wn.w, 10);
-      c.fillStyle = ink; c.globalAlpha = ink === BLACK ? 0.55 : 0.75;
+      // detrás de la skin, rayos de acción desde el jugador (los fondos de los cromos y de las cartas de anime) y un
+      // círculo de puntos de imprenta que se hacen pequeños hacia fuera
+      const hx = cb.x + cb.w / 2, hy = Math.max(Wn.y + 160, Math.min(Wn.y + Wn.h - 200, cb.y + cb.h * 0.36)), RAYS = 36, far = 1500;
+      c.fillStyle = fl ? foil(c, fl, Wn.x, Wn.y, Wn.x + Wn.w, Wn.y + Wn.h) : ink; c.globalAlpha = fl ? 0.3 : ink === BLACK ? 0.07 : 0.11;
+      for (let i = 0; i < RAYS; i += 2) {
+        const a0 = (i / RAYS) * Math.PI * 2 + 0.06, a1 = ((i + 1) / RAYS) * Math.PI * 2 + 0.06;
+        c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(a0) * far, hy + Math.sin(a0) * far); c.lineTo(hx + Math.cos(a1) * far, hy + Math.sin(a1) * far); c.closePath(); c.fill();
+      }
+      const HR = Math.max(250, Math.min(380, cb.w * 0.62));
+      c.fillStyle = ink; c.globalAlpha = ink === BLACK ? 0.5 : 0.7;
       for (let y = hy - HR, row = 0; y < hy + HR; y += 16, row++) for (let x = hx - HR + (row % 2 ? 8 : 0); x < hx + HR; x += 16) {
         const d = Math.hypot(x - hx, y - hy) / HR; if (d >= 1) continue;
         c.beginPath(); c.arc(x, y, 6.5 * Math.pow(1 - d, 0.7), 0, Math.PI * 2); c.fill();
@@ -475,14 +564,18 @@ export async function cardImage(o, X, cv) {
   c.restore();
   c.strokeStyle = BLACK; c.lineWidth = 4; c.strokeRect(Wn.x, Wn.y, Wn.w, Wn.h);
   if (cut) {
-    // la skin, con su sombra en el hielo; puede asomar un poco por encima del marco
-    const b = cutBox(photo, o.pos, Wn.x, Wn.y, Wn.w, Wn.h);
-    c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip();
-    c.fillStyle = 'rgba(20,40,70,.28)'; c.beginPath(); c.ellipse(b.x + b.w / 2, b.y + b.h - b.h * 0.04, b.w * 0.36, Math.max(10, b.h * 0.035), 0, 0, Math.PI * 2); c.fill();
+    // la skin como pegatina troquelada, con su sombra en tramado; por arriba se sale del marco
+    const b = cb, S = sticker(photo, b.w, b.h, tier, o.fast ? 0.5 : 1), x0 = Math.round(b.x - S.P), y0 = Math.round(b.y - S.P);
+    if (!S.cutB) { c.save(); c.beginPath(); c.rect(Wn.x, Wn.y, Wn.w, Wn.h); c.clip(); c.fillStyle = 'rgba(20,40,70,.25)'; c.beginPath(); c.ellipse(b.x + b.w / 2, b.y + b.h - b.h * 0.02, b.w * 0.36, Math.max(10, b.h * 0.03), 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+    // (si la captura lo corta por abajo, la sombra también acaba ahí)
+    c.save(); c.beginPath(); c.rect(Wn.x + 2, 0, Wn.w - 4, Math.min(Wn.y + Wn.h - 2, S.cutB ? b.y + b.h : Infinity)); c.clip();
+    c.globalAlpha = 0.9; c.drawImage(S.sh, x0 + ST.dx, y0 + ST.dy, S.W, S.H); c.globalAlpha = 1;
     c.restore();
-    c.save(); c.beginPath(); c.rect(Wn.x + 2, PY + 14, Wn.w - 4, Wn.y + Wn.h - PY - 16); c.clip();
-    c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = 14; c.shadowOffsetX = 6; c.shadowOffsetY = 8;
-    c.drawImage(photo, b.x, b.y, b.w, b.h); c.restore();
+    c.save(); c.beginPath(); c.rect(Wn.x + 2, 0, Wn.w - 4, Wn.y + Wn.h - 2); c.clip();
+    c.drawImage(S.cv, x0, y0, S.W, S.H);
+    // impreso en la misma cartulina: su grano por encima
+    for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(60,45,20,${0.04 + rnd() * 0.08})`; c.fillRect(Wn.x + rnd() * Wn.w, rnd() * (Wn.y + Wn.h), 1.6, 1.6); }
+    c.restore();
   }
   // telaraña impresa: anillos finos, relleno en tramado de puntos y contorno de tinta
   const radar = (cx, cy, R, t, onIce) => {
@@ -535,6 +628,8 @@ export async function cardImage(o, X, cv) {
   // nombre: banda inclinada que cruza el pie de la ventana
   const by0 = Wn.y + Wn.h - 40, ang = -0.045;
   c.save(); c.translate(PX, by0); c.rotate(ang);
+  // con la skin: la banda le hace sombra al jugador, que queda por detrás
+  if (cut) { const gs = c.createLinearGradient(0, -34, 0, 0); gs.addColorStop(0, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,.28)'); c.fillStyle = gs; c.fillRect(-10, -34, PW + 40, 34); }
   c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(6, 10, PW + 40, 112);
   c.fillStyle = fl ? foil(c, fl, 0, 0, PW, 110) : tier === 'common' ? BLACK : ink; c.fillRect(-10, 0, PW + 40, 112);
   c.fillStyle = fl ? BLACK : PAPER; c.fillRect(-10, 112, PW + 40, 6);
