@@ -251,8 +251,11 @@ jobs:
           if [ "${{ job.status }}" != "success" ] && [ "${{ steps.deploy.outcome }}" != "success" ]; then
             echo "Esta pasada no ha ido bien: la siguiente, en 5 minutos."; sleep 300
           fi
-          others=$(gh run list -R "$GITHUB_REPOSITORY" --workflow crawl.yml --limit 20 --json databaseId,status \
-            --jq "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status != \"completed\")] | length" || echo 0)
+          # Otra pasada en cola o en marcha de los últimos 20 minutos. GitHub a veces deja una pasada «en cola» para
+          # siempre (7 dic 2026: una de las 19:14 no arrancó nunca); si contara, nadie programaría la siguiente y el
+          # robot se pararía, así que las de más de 20 minutos no cuentan.
+          others=$(gh run list -R "$GITHUB_REPOSITORY" --workflow crawl.yml --limit 20 --json databaseId,status,createdAt \
+            --jq "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status != \"completed\") | select((now - (.createdAt | fromdateiso8601)) < 1200)] | length" || echo 0)
           if [ "${others:-0}" -gt 0 ]; then echo "Ya hay otra pasada en cola: ella programará la siguiente."; exit 0; fi
           # GitHub a veces responde con un error pasajero (500): se reintenta antes de dar la cadena por cortada
           for i in 1 2 3 4 5; do
