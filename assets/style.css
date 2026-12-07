@@ -1980,3 +1980,13 @@ a.ec-nm{text-decoration:none!important}
 .pc-lk{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--surface-2);color:var(--muted)}
 @media (max-width:640px){.pc-band{grid-template-columns:1fr;gap:18px;padding:18px;justify-items:center;text-align:center}.pc-stage{width:min(300px,78vw)}.pc-sum,.pc-tiers{justify-content:center}}
 @media (prefers-reduced-motion:reduce){.pc-tilt{transform:none!important}.pc-tilt::before{animation:none;display:none}}
+.pc-acts{display:flex;gap:10px;flex-wrap:wrap}
+@media (max-width:640px){.pc-acts{justify-content:center}}
+/* editor de la imagen de la carta */
+.pe{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 18px 4px}
+.pe-pv canvas{display:block;width:min(300px,62vw);aspect-ratio:5/7;border-radius:6.4%/4.57%;touch-action:none;cursor:grab;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)}
+.pe-pv canvas.drag{cursor:grabbing}
+.pe-z{display:flex;align-items:center;gap:12px;width:min(320px,80vw);font-weight:700;font-size:13px}
+.pe-z input{flex:1;accent-color:var(--primary)}
+.pe-note{margin:0;font-size:12.5px;text-align:center;max-width:360px;line-height:1.45}
+.pe-f{flex-wrap:wrap}

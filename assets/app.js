@@ -2310,16 +2310,45 @@ function cardBand(P, card) {
       <div class="pc-sum"><span class="pc-pill t-${card.tier}">${esc(card.tierL)}</span><b class="pc-ovr">${card.ovr}</b><span class="muted">${esc(card.roleL)}</span></div>
       <p class="muted">${esc(t('La media sale de sus atributos en partidas públicas: {a} el mejor, {b} el segundo y {c} el resto. Cambia con cada partido.', { a: pct(0.5), b: pct(0.3), c: pct(0.2) }).replace(/(\d) %/g, '$1\u00a0%'))}</p>
       <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(t(CARD_TIER[k]))}\u00a0${m ? m + '+' : '&lt;\u00a062'}</span>`).join(' ')}</p>
-      <button class="btn primary" type="button" id="pc-exp">${ICON.install}${esc(t('Exportar carta'))}</button></div>
+      <p class="muted">${esc(t('Con «Personalizar» puedes ponerle una captura de tu jugador con su skin.'))}</p>
+      <div class="pc-acts"><button class="btn primary" type="button" id="pc-exp">${ICON.install}${esc(t('Exportar carta'))}</button><button class="btn" type="button" id="pc-edit">${esc(t('Personalizar'))}</button></div></div>
   </section>`;
+}
+// Imagen propia de la carta (una captura de su jugador con su skin): solo en este dispositivo, una por jugador
+const CARD_IMG = (pid) => 'slapscore-card-' + pid;
+function cardPhotoGet(pid) { try { const j = JSON.parse(localStorage.getItem(CARD_IMG(pid)) || 'null'); return j && typeof j.img === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(j.img) ? j : null; } catch { return null; } }
+function cardPhotoSet(pid, v) {
+  const k = CARD_IMG(pid), s = JSON.stringify(v);
+  try { localStorage.setItem(k, s); return true; } catch {}
+  // sin sitio: se quitan las imágenes de otros jugadores y se vuelve a probar
+  try { for (const x of Object.keys(localStorage)) if (x.startsWith('slapscore-card-') && x !== k) localStorage.removeItem(x); localStorage.setItem(k, s); return true; } catch { return false; }
+}
+const imgFrom = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+// la imagen elegida, reducida (1400 px el lado mayor) y en JPEG, para que quepa en el navegador
+async function cardPhotoFromFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await imgFrom(url), k = Math.min(1, 1400 / Math.max(im.width, im.height));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.85);
+  } finally { URL.revokeObjectURL(url); }
+}
+function pickImage() {
+  return new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.addEventListener('change', () => res((i.files && i.files[0]) || null), { once: true }); i.addEventListener('cancel', () => res(null), { once: true }); i.click(); });
 }
 async function drawCard(card) {
   const box = $('#pc-tilt'); if (!box) return;
+  const ph = cardPhotoGet(card.id);
+  card.photo = null; card.pos = null;
+  if (ph) { try { card.photo = await imgFrom(ph.img); card.pos = { x: ph.x, y: ph.y, z: ph.z }; } catch {} }
   let cv;
   try { cv = await (await import('./share.js')).cardImage(card, shareX('card', card)); } catch { box.innerHTML = ''; return; }
   if (!box.isConnected) return;
   cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', t('Carta de {n}', { n: card.n }));
   box.innerHTML = ''; box.appendChild(cv);
+  if (box.dataset.wired) return;
+  box.dataset.wired = '1';
   // se inclina hacia donde está el ratón (o el dedo) con un brillo encima
   const move = (e) => {
     const r = box.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -2329,6 +2358,50 @@ async function drawCard(card) {
   const reset = () => { box.classList.remove('on'); box.style.removeProperty('--rx'); box.style.removeProperty('--ry'); };
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { box.addEventListener('pointermove', move); box.addEventListener('pointerleave', reset); box.addEventListener('pointercancel', reset); }
   const exp = $('#pc-exp'); if (exp) exp.addEventListener('click', () => shareImage('card', card, `slapscore-card-${String(card.n).replace(/[^\p{L}\p{N}_-]+/gu, '') || card.id}.png`));
+  const ed = $('#pc-edit'); if (ed) ed.addEventListener('click', async () => {
+    const cur = cardPhotoGet(card.id);
+    if (cur) return cardEditor(card, cur);
+    const f = await pickImage(); if (!f) return;
+    try { cardEditor(card, { img: await cardPhotoFromFile(f), x: 0.5, y: 0.45, z: 1 }); } catch { toast(t('No se pudo abrir la imagen.')); }
+  });
+}
+// Personalizar la carta: la imagen se arrastra dentro de su ventana y se acerca con el zoom; se guarda en este dispositivo
+async function cardEditor(card, init) {
+  const st = { img: init.img, x: init.x ?? 0.5, y: init.y ?? 0.45, z: init.z ?? 1 };
+  let im; try { im = await imgFrom(st.img); } catch { toast(t('No se pudo abrir la imagen.')); return; }
+  const ovl = openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Personalizar carta'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
+    <div class="pe"><div class="pe-pv"><canvas id="pe-cv" role="img" aria-label="${esc(t('Vista previa de la carta'))}"></canvas></div>
+      <label class="pe-z"><span>${esc(t('Zoom'))}</span><input type="range" id="pe-z" min="1" max="3" step="0.01" value="${st.z}"></label>
+      <p class="muted pe-note">${esc(t('Arrastra la imagen para colocarla. Se queda solo en este dispositivo y sale en la carta que exportes: los demás no la ven.'))}</p></div>
+    <div class="sheet-f pe-f"><button class="btn" type="button" id="pe-pick">${esc(t('Cambiar imagen'))}</button>${cardPhotoGet(card.id) ? `<button class="btn" type="button" id="pe-rm">${esc(t('Quitar imagen'))}</button>` : ''}<button class="btn primary" type="button" id="pe-ok">${esc(t('Guardar'))}</button></div>`);
+  const Sh = await import('./share.js'), X = shareX('card', card), cv = $('#pe-cv', ovl);
+  // se redibuja como mucho una vez por fotograma
+  let queued = false;
+  const draw = () => { if (queued) return; queued = true; requestAnimationFrame(async () => { queued = false; await Sh.cardImage({ ...card, photo: im, pos: st }, X, cv); }); };
+  await Sh.cardImage({ ...card, photo: im, pos: st }, X, cv);
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  let drag = null;
+  cv.addEventListener('pointerdown', (e) => { const W0 = Sh.CARD_PHOTO, b = Sh.photoBox(im, st, W0.x, W0.y, W0.w, W0.h); drag = { px: e.clientX, py: e.clientY, x: st.x, y: st.y, ox: b.w - W0.w, oy: b.h - W0.h, k: 1000 / cv.getBoundingClientRect().width }; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (drag.ox > 0.5) st.x = clamp(drag.x - (e.clientX - drag.px) * drag.k / drag.ox);
+    if (drag.oy > 0.5) st.y = clamp(drag.y - (e.clientY - drag.py) * drag.k / drag.oy);
+    draw();
+  });
+  const end = () => { drag = null; cv.classList.remove('drag'); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  const zr = $('#pe-z', ovl);
+  zr.addEventListener('input', () => { st.z = Number(zr.value) || 1; draw(); });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); st.z = Math.max(1, Math.min(3, st.z - e.deltaY * 0.0015)); zr.value = st.z; draw(); }, { passive: false });
+  $('#pe-pick', ovl).addEventListener('click', async () => {
+    const f = await pickImage(); if (!f) return;
+    try { st.img = await cardPhotoFromFile(f); im = await imgFrom(st.img); st.x = 0.5; st.y = 0.45; st.z = 1; zr.value = 1; draw(); } catch { toast(t('No se pudo abrir la imagen.')); }
+  });
+  const rm = $('#pe-rm', ovl); if (rm) rm.addEventListener('click', () => { try { localStorage.removeItem(CARD_IMG(card.id)); } catch {} closeSheet(); drawCard(card); });
+  $('#pe-ok', ovl).addEventListener('click', () => {
+    if (!cardPhotoSet(card.id, { img: st.img, x: +st.x.toFixed(4), y: +st.y.toFixed(4), z: +st.z.toFixed(3) })) { toast(t('No se pudo guardar la imagen en este navegador.')); return; }
+    closeSheet(); drawCard(card);
+  });
 }
 async function adminFollow(pid, follow, btn) {
   btn.disabled = true;
