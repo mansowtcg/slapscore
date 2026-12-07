@@ -423,6 +423,19 @@ export function attrRaw(a) {
     ctl: (0.02 * a.po - 0.5 * a.to) / a.gp, fo: (a.fw + a.fl) >= 5 ? a.fw / (a.fw + a.fl) : null,
   };
 }
+// Carta de jugador (serie 1): la media (35-99) sale de sus atributos: 50 % el mejor, 30 % el segundo y 20 % la media
+// del resto. Rareza por la media (con los jugadores de dic 2026: Mítica ~3 %, Legendaria ~9 %, Épica ~23 %, Rara ~27 %,
+// Común ~38 %). El rol es su mejor atributo, o «todoterreno» si los tiene todos parejos y altos.
+export const CARD_TIERS = [[92, 'mythic'], [85, 'legendary'], [75, 'epic'], [62, 'rare'], [0, 'common']];
+export function cardOf(attr) {
+  if (!attr) return null;
+  const v = ATTRS.map(([k]) => [k, attr[k]]).filter(([, x]) => x != null).sort((p, q) => q[1] - p[1]);
+  if (!v.length) return null;
+  const b1 = v[0][1], b2 = v[1] ? v[1][1] : b1, rest = v.slice(2), rm = rest.length ? rest.reduce((s, [, x]) => s + x, 0) / rest.length : b2;
+  const ovr = Math.max(35, Math.min(99, Math.round(0.5 * b1 + 0.3 * b2 + 0.2 * rm)));
+  const all = v.length >= 4 && v[0][1] - v[v.length - 1][1] <= 20 && rm >= 55;
+  return { ovr, tier: CARD_TIERS.find(([m]) => ovr >= m)[1], role: all ? 'all' : v[0][0] };
+}
 // Percentil (0-100) de un valor frente a los cortes publicados en data/attr.json
 export function percentile(q, v) {
   if (!q || !q.length || v == null) return null;
