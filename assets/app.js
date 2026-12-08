@@ -1227,8 +1227,10 @@ document.addEventListener('click', (e) => {
   else if (e.target.closest('[data-gw-x]')) { e.preventDefault(); const g = giveaway(); try { if (g) localStorage.setItem(GW_X_KEY, g.id); } catch {} $$('#gw-banner').forEach((x) => x.remove()); }
 });
 // ---------- vídeo de novedades ----------
-// config/settings.json -> "promo": { "id", "until", "video", "poster" }. Hasta la fecha de «until», a quien ya conoce la
-// web (ha visto o saltado el tutorial) le sale una vez, al entrar, el vídeo de lo último con enlaces a cada novedad.
+// config/settings.json -> "promo": { "id", "until", "video", "poster", "kind" }. Hasta la fecha de «until», a quien ya
+// conoce la web (ha visto o saltado el tutorial) le sale una vez, al entrar, el vídeo de lo último con enlaces a cada
+// novedad. «kind» elige el texto y los botones: "cards" (las cartas de jugador: lleva a tu carta) o, si no, el de los
+// minijuegos y EURO Cups.
 // Si hay un sorteo en marcha, va antes el sorteo y el vídeo queda para otra visita. A quien llega por primera vez le
 // sale el tutorial, que ya lo cuenta todo.
 const PROMO_KEY = 'slapscore-promo';
@@ -1238,16 +1240,20 @@ function promo() {
   if (!(until > Date.now()) || !/^[\w-]{1,24}$/.test(id)) return null;
   const media = (u) => (/^assets\/promo\/[\w-]{1,40}\.(mp4|jpg|png|webp)$/.test(String(u || '')) ? '/' + u : '');
   const video = media(g.video); if (!video || !/\.mp4$/.test(video)) return null;
-  return { id, video, poster: media(g.poster) };
+  return { id, video, poster: media(g.poster), kind: g.kind === 'cards' ? 'cards' : 'news' };
 }
 const promoDue = () => { const g = promo(); if (!g || isBot() || !tourDone() || route().view === 'admin') return false; try { return localStorage.getItem(PROMO_KEY) !== g.id; } catch { return false; } };
 function promoSheet() {
   const g = promo(); if (!g) return;
-  const media = `<video class="gw-video" src="${esc(g.video)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"${REDUCED.matches ? ' controls' : ' autoplay'}></video>`;
-  const ovl = openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Novedades en SlapScore'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
+  const media = `<video class="gw-video${g.kind === 'cards' ? ' tall' : ''}" src="${esc(g.video)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"${REDUCED.matches ? ' controls' : ' autoplay'}></video>`;
+  const body = g.kind === 'cards'
+    ? `<p class="gw-lead">${esc(t('Cada jugador tiene ya su carta de SlapScore: su media, su rareza y la telaraña de sus atributos. Sube una captura de tu skin, se recorta sola y sale en tu carta; luego, expórtala y compártela.'))}</p>
+      ${ME ? `<a class="btn primary" href="#j-${esc(ME[0])}" data-close data-promo-go="cards" data-promo-me autofocus>${esc(t('Ver mi carta'))}${ICON.right}</a>` : `<button type="button" class="btn primary" data-promo-go="cards" data-promo-pick autofocus>${esc(t('Buscar mi carta'))}${ICON.right}</button>`}`
+    : `<p class="gw-lead">${esc(t('Minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.'))}</p>
+      <a class="btn primary" href="#juegos" data-close data-promo-go="games" autofocus>${esc(t('Jugar a los minijuegos'))}${ICON.right}</a><a class="btn" href="#eurocups" data-close data-promo-go="eurocups">${esc(t('Ver EURO Cups'))}${ICON.right}</a>`;
+  const ovl = openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t(g.kind === 'cards' ? 'Nuevo: cartas de jugador' : 'Novedades en SlapScore'))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
     <div class="sheet-b dc-note gw-note">${media}
-      <p class="gw-lead">${esc(t('Minijuegos diarios con datos reales y los torneos de EURO Cups, con todos sus partidos y las notas de SlapScore.'))}</p>
-      <a class="btn primary" href="#juegos" data-close data-promo-go="games" autofocus>${esc(t('Jugar a los minijuegos'))}${ICON.right}</a><a class="btn" href="#eurocups" data-close data-promo-go="eurocups">${esc(t('Ver EURO Cups'))}${ICON.right}</a><button type="button" class="btn dc-later" data-close>${esc(t('Ahora no'))}</button></div>`, 'dc-sheet gw-sheet');
+      ${body}<button type="button" class="btn dc-later" data-close>${esc(t('Ahora no'))}</button></div>`, 'dc-sheet gw-sheet');
   const vid = $('.gw-video', ovl); if (vid && !REDUCED.matches) { vid.muted = true; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.controls = true; }); }
 }
 function maybePromoNote(tries = 0) {
@@ -1256,7 +1262,18 @@ function maybePromoNote(tries = 0) {
   try { localStorage.setItem(PROMO_KEY, promo().id); } catch {}
   hideTip(false); promoSheet(); trackEvent('promo');
 }
-document.addEventListener('click', (e) => { const a = e.target.closest('[data-promo-go]'); if (a) trackEvent('promo-' + a.getAttribute('data-promo-go')); });
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-promo-go]'); if (!a) return;
+  trackEvent('promo-' + a.getAttribute('data-promo-go'));
+  // las cartas: a tu perfil con la carta abierta, o antes a elegir quién eres
+  if (a.hasAttribute('data-promo-me') && ME) {
+    if (curHash() === '#j-' + ME[0]) { e.preventDefault(); closeSheet(true); const b = $('#pc-mini'); if (b) b.click(); else toast(t('Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.')); }
+    else PV.openCard = true;
+  } else if (a.hasAttribute('data-promo-pick')) {
+    e.preventDefault(); closeSheet(true);
+    pickPlayer(t('¿Cuál es tu jugador?'), { id: '', sug: [] }, (pid) => { PV.openCard = true; navTo('#j-' + pid); });
+  }
+});
 // ---------- buzón de sugerencias ----------
 // La web y su API (Worker de Cloudflare) están en la misma dirección: el token del administrador nunca sale de ella
 function apiBase() { return ''; }
@@ -2233,15 +2250,13 @@ async function viewPlayer(pid, tok) {
       <div class="ph">${avatar(P.n, P.id, 'lg')}<div style="min-width:0"><h1>${esc(P.n)} ${rank(meta.rk, 30)}${S.sup && S.sup.has(String(P.id)) ? `<span class="pill sup-pill" title="${esc(t('Apoya SlapScore'))}">♥ Supporter</span>` : ''}${((aw) => aw ? `${aw.months.length ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Jugador del mes'))} · ${esc(awMonth(aw.months[0]))}</a>` : ''}${aw.weeks ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Equipo de la semana'))}${aw.weeks > 1 ? ' ×' + aw.weeks : ''}</a>` : ''}` : '')(awardsOf(String(P.id)))}${favBtn(P.id, P.n)}${pushOk() || isIOS() ? `<button type="button" class="fav-btn bell-btn" data-pbell="${esc(P.id)}" data-n="${esc(P.n)}" aria-pressed="${pushOn && isFav(P.id)}" aria-label="${esc(t('Avisarme de sus partidos'))}" title="${esc(t('Avisarme de sus partidos'))}">${ICON.bell}</button>` : ''}</h1>
         <div class="meta"><span>ID ${esc(P.id)}</span>${allGames[0] ? `<span>${esc(t('Último partido {x}', { x: ago(allGames[0].t) }))}</span>` : ''}<a href="https://slapshot.gg/players/${encodeURIComponent(P.id)}" target="_blank" rel="noopener">slapshot.gg ${ICON.ext}</a></div>
         <div class="ph-tags">${streakPill(cs)}${feat ? `<span class="pill">${ICON.bolt}${esc(t('Destacado'))}</span>` : ''}${bs >= 3 ? `<span class="pill">${esc(t('Mejor racha: {n} victorias', { n: bs }))}</span>` : ''}${onlyCus ? `<span class="pill cu-pill">${esc(t('Solo juega custom'))}</span>` : ''}</div></div>
-        <div class="avg">${badge(avgR, 'xl')}<span class="avg-l">${esc(t('Nota media'))}<small class="avg-m${cus ? ' cu' : ''}">${esc(t(cus ? 'en custom' : 'en públicas'))}</small>${adjLabel(P.id) ? `<small class="avg-adj">${esc(adjLabel(P.id))}</small>` : ''}</span></div></div>
+        <div class="ph-side"><div class="avg">${badge(avgR, 'xl')}<span class="avg-l">${esc(t('Nota media'))}<small class="avg-m${cus ? ' cu' : ''}">${esc(t(cus ? 'en custom' : 'en públicas'))}</small>${adjLabel(P.id) ? `<small class="avg-adj">${esc(adjLabel(P.id))}</small>` : ''}</span></div>${cardMini(card)}</div></div>
       <div class="ph-acts"><button class="btn sm me-tg" type="button" id="p-me" aria-pressed="${isMe(P.id)}" title="${esc(isMe(P.id) ? t('Pulsa si ya no es tu perfil') : t('Marca este perfil como el tuyo'))}">${ICON.user}${esc(isMe(P.id) ? t('Tu perfil') : t('Soy yo'))}</button><a class="btn sm" href="#cmp-${esc(P.id)}">${ICON.vs}${esc(t('Comparar'))}</a><button class="btn sm" type="button" id="p-shimg">${ICON.share}${esc(t('Compartir imagen'))}</button><button class="btn sm" type="button" data-share>${esc(t('Copiar enlace'))}</button>${floatOk() ? `<button class="btn sm" type="button" id="p-float">${ICON.float}${esc(t('Ventana flotante'))}</button>` : ''}<button class="btn sm" type="button" id="p-obs">${ICON.obs}${esc(t('Overlay para OBS'))}</button>${isAdmin() ? `<button class="btn sm" type="button" id="p-follow">${seed ? 'Dejar de seguir (admin)' : 'Seguir (admin)'}</button>` : ''}</div>
       ${supportUrl() && !(S.sup && S.sup.has(String(P.id))) ? `<button type="button" class="ph-prio" data-kofi-how><span class="sp-ic">${ICON.bolt}</span><span class="t"><b>${esc(t('¿Es tu perfil?'))}</b> ${esc(t('Apoya SlapScore en Ko-fi con lo que quieras y tus partidos se cargarán antes.'))}</span>${ICON.right}</button>` : ''}
       <div class="ranks">${curRank}${peakRank}</div>
       ${modeSwitch(P, mode)}
       <div class="strip"><div><b>${int(a.gp)}</b><span>${esc(t('Partidos'))}</span></div><div><b>${a.w}-${a.l}${a.d ? '-' + a.d : ''}</b><span>${esc(a.d ? t('V-D-E') : t('V-D'))}</span></div><div><b>${pct(a.gp ? a.w / a.gp : 0)}</b><span>${esc(t('Victorias'))}</span></div><div><b>${int(a.mvp)}</b><span>MVP</span></div><div><b>${int(a.g)}</b><span>${esc(t('Goles'))}</span></div><div><b>${int(a.as)}</b><span>${esc(t('Asistencias'))}</span></div></div>
     </section>
-    <div style="height:16px"></div>
-    ${cardBand(P, card)}
     <div style="height:16px"></div>
     <div class="layout half">
       <div class="col">
@@ -2278,7 +2293,9 @@ async function viewPlayer(pid, tok) {
   $$('[data-sum]', MAIN).forEach((b) => b.addEventListener('click', () => shareSummary(b.getAttribute('data-sum'), P, games, !cus)));
   $$('[data-recap]', MAIN).forEach((b) => b.addEventListener('click', () => shareRecap(b.getAttribute('data-recap'), P, games, !cus)));
   const pf = $('#p-float'); if (pf) pf.addEventListener('click', () => floatOverlay(P, { ...OV_DEF, l: LANG, m: mode === 'cus' ? 'cus' : 'pub' }));
-  if (card) drawCard(card);
+  const wantCard = PV.openCard; PV.openCard = false;   // se llega desde el vídeo de las cartas
+  if (card) { drawMini(card); $('#pc-mini').addEventListener('click', () => openCard(card)); if (wantCard) openCard(card); }
+  else if (wantCard) toast(t('Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.'));
   $('#p-shimg').addEventListener('click', () => shareImage('profile', { ...P, _g: games, _a: a, _mode: mode }, `slapscore-${String(P.n).replace(/[^\p{L}\p{N}_-]+/gu, '') || P.id}.png`));
   drawStats(); drawHist(P, games, a);
   // su equipo de la EUSL, si su nombre en la liga coincide con este jugador
@@ -2304,17 +2321,35 @@ function cardData(P, attr) {
     rows: [['Avg rating', EN1.format(Math.round((a.rs / gp) * 10) / 10)], ['Win rate', pc(a.w / gp)], ['Goals / game', EN2.format(a.g / gp)], ['Assists / game', EN2.format(a.as / gp)], ['Saves / game', EN2.format(a.sv / gp)], ['MVP rate', pc(a.mvp / gp)]],
     ed: `Series 1 · ${new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date())}` };
 }
-function cardBand(P, card) {
-  if (!card) return `<section class="card in pc-band pc-lock"><span class="pc-lk" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><div><h3>${esc(t('Carta de jugador'))}</h3><p class="muted">${esc(t('Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.'))}</p></div></section>`;
-  return `<section class="card in pc-band" aria-labelledby="pc-h">
+// En la cabecera del perfil, la carta en pequeño (junto a la nota media); al pulsarla se abre entera en una hoja.
+// Sin 5 partidas públicas no hay carta y no sale nada.
+function cardMini(card) {
+  if (!card) return '';
+  return `<button type="button" class="pc-mini t-${card.tier}" id="pc-mini" aria-haspopup="dialog" aria-label="${esc(t('Ver su carta de jugador: {r} {o}', { r: card.tierL, o: card.ovr }))}"><span class="pc-mini-c"><span class="pc-ph sk"></span></span><span class="pc-mini-l">${esc(t('Carta'))}</span></button>`;
+}
+async function drawMini(card) {
+  const box = $('#pc-mini .pc-mini-c'); if (!box) return;
+  await cardPhotoLoad(card);
+  let cv; try { cv = await (await import('./share.js')).cardImage(card, shareX('card', card)); } catch { return; }
+  // reducir a mitades para que quede nítida en pequeño
+  const want = Math.round(box.clientWidth * Math.min(3, devicePixelRatio || 1)) || 120;
+  let src = cv;
+  while (src.width / 2 >= want) { const h = document.createElement('canvas'); h.width = Math.round(src.width / 2); h.height = Math.round(src.height / 2); const x = h.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, h.width, h.height); src = h; }
+  if (!box.isConnected) return;
+  src.setAttribute('aria-hidden', 'true'); box.innerHTML = ''; box.appendChild(src);
+}
+function openCard(card) {
+  openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(t('Carta de {n}', { n: card.n }))}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
+    <div class="pc-band">
     <div class="pc-stage"><div class="pc-tilt t-${card.tier}" id="pc-tilt"><div class="pc-ph sk"></div></div></div>
-    <div class="pc-info"><h3 id="pc-h">${esc(t('Carta de jugador'))}</h3>
+    <div class="pc-info">
       <div class="pc-sum"><span class="pc-pill t-${card.tier}">★ ${esc(card.tierL)}</span><b class="pc-ovr">${card.ovr}</b><span class="muted">${esc(card.role)}</span></div>
-      <p class="muted">${esc(t('La media sale de sus atributos en partidas públicas: {a} el mejor, {b} el segundo y {c} el resto. Cambia con cada partido.', { a: pct(0.5), b: pct(0.3), c: pct(0.2) }).replace(/(\d) %/g, '$1\u00a0%'))}</p>
-      <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(CARD_TIER[k])}\u00a0${m ? m + '+' : '&lt;\u00a062'}</span>`).join(' ')}</p>
+      <p class="muted">${esc(t('La media sale de sus atributos en partidas públicas: {a} el mejor, {b} el segundo y {c} el resto. Cambia con cada partido.', { a: pct(0.5), b: pct(0.3), c: pct(0.2) }).replace(/(\d) %/g, '$1 %'))}</p>
+      <p class="muted pc-tiers">${[['mythic', 92], ['legendary', 85], ['epic', 75], ['rare', 62], ['common', 0]].map(([k, m]) => `<span><i class="pc-dot t-${k}"></i>${esc(CARD_TIER[k])} ${m ? m + '+' : '&lt; 62'}</span>`).join(' ')}</p>
       <p class="muted">${esc(t('Sube una captura de tu skin: se recorta sola y sale en la carta.'))}</p>
       <div class="pc-acts"><button class="btn primary" type="button" id="pc-exp">${ICON.install}${esc(t('Exportar carta'))}</button><button class="btn" type="button" id="pc-edit">${esc(t(cardPhotoGet(card.id) ? 'Editar skin' : 'Añadir skin'))}</button></div></div>
-  </section>`;
+    </div>`, 'pc-sheet');
+  drawCard(card);
 }
 // Imagen propia de la carta (una captura de su jugador con su skin): solo en este dispositivo, una por jugador
 const CARD_IMG = (pid) => 'slapscore-card-' + pid;
@@ -2340,12 +2375,14 @@ async function cardPhotoFromFile(file) {
 function pickImage() {
   return new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.addEventListener('change', () => res((i.files && i.files[0]) || null), { once: true }); i.addEventListener('cancel', () => res(null), { once: true }); i.click(); });
 }
+async function cardPhotoLoad(card) {
+  const ph = cardPhotoGet(card.id);
+  card.photo = null; card.pos = null; card.cut = false;
+  if (ph) { try { card.photo = await imgFrom(ph.img); card.pos = { x: ph.x, y: ph.y, z: ph.z }; card.cut = !!ph.cut; } catch {} }
+}
 async function drawCard(card) {
   const box = $('#pc-tilt'); if (!box) return;
-  const ph = cardPhotoGet(card.id);
-  card.photo = null; card.pos = null;
-  card.cut = false;
-  if (ph) { try { card.photo = await imgFrom(ph.img); card.pos = { x: ph.x, y: ph.y, z: ph.z }; card.cut = !!ph.cut; } catch {} }
+  await cardPhotoLoad(card);
   let cv;
   try { cv = await (await import('./share.js')).cardImage(card, shareX('card', card)); } catch { box.innerHTML = ''; return; }
   if (!box.isConnected) return;
@@ -2434,16 +2471,15 @@ async function cardEditor(card, init) {
       if ((await import('./cutout.js')).hasAlpha(im)) { v.cut = url; v.bg = null; await use('cut'); } else autoCut();
     } catch { toast(t('No se pudo abrir la imagen.')); }
   });
-  const rm = $('#pe-rm', ovl); if (rm) rm.addEventListener('click', () => { try { localStorage.removeItem(CARD_IMG(card.id)); } catch {} closeSheet(); refreshCardBand(card); });
+  const rm = $('#pe-rm', ovl); if (rm) rm.addEventListener('click', () => { try { localStorage.removeItem(CARD_IMG(card.id)); } catch {} refreshCardBand(card); });
   $('#pe-ok', ovl).addEventListener('click', () => {
     if (!cardPhotoSet(card.id, { img: st.img, cut: st.cut, x: +st.x.toFixed(4), y: +st.y.toFixed(4), z: +st.z.toFixed(3) })) { toast(t('No se pudo guardar la imagen en este navegador.')); return; }
-    closeSheet(); refreshCardBand(card);
+    refreshCardBand(card);
   });
 }
-// tras guardar o quitar la skin: redibujar la carta y el nombre del botón
+// tras guardar o quitar la skin: de vuelta a la carta, y la pequeña de la cabecera al día
 function refreshCardBand(card) {
-  const ed = $('#pc-edit'); if (ed) ed.textContent = t(cardPhotoGet(card.id) ? 'Editar skin' : 'Añadir skin');
-  drawCard(card);
+  openCard(card); drawMini(card);
 }
 async function adminFollow(pid, follow, btn) {
   btn.disabled = true;

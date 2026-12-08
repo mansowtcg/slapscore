@@ -1485,6 +1485,7 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .kofi-last.err{background:color-mix(in srgb,var(--loss,#E5484D) 12%,var(--surface))}
 /* aviso del sorteo */
 .gw-video{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#0F1320;object-fit:cover}
+.gw-video.tall{aspect-ratio:4/5;width:min(100%,calc(min(54vh,520px) * .8));margin:0 auto;object-fit:contain;background:#000}
 .gw-sheet .sheet-h .nm span{white-space:normal;line-height:1.2}
 .gw-lead{margin:0;line-height:1.45;font-weight:600}
 .gw-steps{margin:0;padding:12px 14px 12px 34px;display:flex;flex-direction:column;gap:8px;border-radius:12px;background:var(--surface-2);font-size:14px;line-height:1.4}
@@ -1943,7 +1944,21 @@ a.ec-nm{text-decoration:none!important}
 
 /* ---------- carta de jugador (perfil) ----------
    El canvas lo dibuja share.js (el mismo que se exporta); aquí solo se coloca, se inclina con el ratón y brilla */
-.pc-band{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px;align-items:center;padding:22px 26px;overflow:hidden;position:relative}
+.pc-band{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px;align-items:center;padding:8px 26px 24px;position:relative}
+.sheet.pc-sheet{max-width:760px}
+/* la carta en pequeño en la cabecera del perfil, junto a la nota media */
+.ph-side{display:flex;align-items:center;gap:20px}
+.pc-mini{border:0;background:none;padding:2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;border-radius:10px}
+.pc-mini-c{position:relative;display:block;width:60px;aspect-ratio:5/7;border-radius:4px;overflow:hidden;box-shadow:0 8px 16px -8px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.08);transform:rotate(-5deg);transition:transform .3s var(--ease),box-shadow .3s var(--ease)}
+.pc-mini-c canvas,.pc-mini-c .pc-ph{display:block;width:100%;height:100%}
+.pc-mini-c::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 45%,transparent 60%);transform:translateX(-120%);pointer-events:none}
+.pc-mini:hover .pc-mini-c,.pc-mini:focus-visible .pc-mini-c{transform:rotate(0) translateY(-3px) scale(1.07);box-shadow:0 14px 22px -10px rgba(0,0,0,.6)}
+.pc-mini:hover .pc-mini-c::after,.pc-mini:focus-visible .pc-mini-c::after{transition:transform .7s var(--ease);transform:translateX(120%)}
+.pc-mini.t-legendary .pc-mini-c::after,.pc-mini.t-mythic .pc-mini-c::after{animation:pcmini 3.6s ease-in-out infinite}
+@keyframes pcmini{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.pc-mini:hover .pc-mini-l{color:var(--fg)}
+@media (max-width:600px){.ph-side{grid-column:1/-1;justify-content:space-between}.pc-mini{flex-direction:row;gap:10px}.pc-mini-c{width:46px}}
+@media (prefers-reduced-motion:reduce){.pc-mini-c,.pc-mini-c::after{transition:none!important;animation:none!important}}
 .pc-stage{perspective:1000px;position:relative}
 .pc-tilt{position:relative;width:100%;aspect-ratio:5/7;border-radius:3.4%/2.43%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s var(--ease);
   box-shadow:0 18px 40px -14px rgba(0,0,0,.55),0 4px 12px rgba(0,0,0,.25);will-change:transform;touch-action:pan-y}
