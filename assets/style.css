@@ -1485,7 +1485,13 @@ a.sup-chip:hover{background:color-mix(in srgb,#FF5E5B 14%,var(--surface-2))}
 .kofi-last.err{background:color-mix(in srgb,var(--loss,#E5484D) 12%,var(--surface))}
 /* aviso del sorteo */
 .gw-video{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#0F1320;object-fit:cover}
-.gw-video.tall{aspect-ratio:4/5;width:min(100%,calc(min(54vh,520px) * .8));margin:0 auto;object-fit:contain;background:#000}
+.gw-vwrap{position:relative}
+.gw-vwrap.tall{width:min(100%,calc(min(54vh,520px) * .8));margin:0 auto}
+.gw-video.tall{aspect-ratio:4/5;width:100%;object-fit:contain;background:#000}
+.gw-snd{position:absolute;right:10px;bottom:10px;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px 0 11px;border:0;border-radius:999px;background:rgba(10,12,18,.72);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
+.gw-snd:hover{background:rgba(10,12,18,.88)}
+.gw-snd[aria-pressed="true"] span{display:none}
+.gw-snd[aria-pressed="true"]{padding:0 11px}
 .gw-sheet .sheet-h .nm span{white-space:normal;line-height:1.2}
 .gw-lead{margin:0;line-height:1.45;font-weight:600}
 .gw-steps{margin:0;padding:12px 14px 12px 34px;display:flex;flex-direction:column;gap:8px;border-radius:12px;background:var(--surface-2);font-size:14px;line-height:1.4}

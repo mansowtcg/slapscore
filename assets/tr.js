@@ -1111,6 +1111,8 @@ export default {
   "Cada jugador tiene ya su carta de SlapScore: su media, su rareza y la telaraña de sus atributos. Sube una captura de tu skin, se recorta sola y sale en tu carta; luego, expórtala y compártela.": "Artık her oyuncunun bir SlapScore kartı var: genel puanı, nadirliği ve özellik ağı. Kostümünün ekran görüntüsünü yükle, otomatik olarak kesilip kartında görünsün; sonra dışa aktar ve paylaş.",
   "Ver mi carta": "Kartımı gör",
   "Buscar mi carta": "Kartımı bul",
+  "Activar sonido": "Sesi aç",
+  "Quitar sonido": "Sesi kapat",
   "¿Cuál es tu jugador?": "Hangi oyuncusun?",
   "Carta de {n}": "{n} kartı",
   "Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.": "Kartlar herkese açık maçlardan çıkar: 5 maçla onunki açılır.",

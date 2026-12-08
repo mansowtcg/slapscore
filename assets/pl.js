@@ -1110,6 +1110,8 @@ export default {
   "Cada jugador tiene ya su carta de SlapScore: su media, su rareza y la telaraña de sus atributos. Sube una captura de tu skin, se recorta sola y sale en tu carta; luego, expórtala y compártela.": "Każdy gracz ma już swoją kartę SlapScore: ocenę ogólną, rzadkość i sieć atrybutów. Wgraj zrzut ekranu swojej skórki: wytnie się sama i pojawi się na twojej karcie; potem wyeksportuj ją i udostępnij.",
   "Ver mi carta": "Zobacz moją kartę",
   "Buscar mi carta": "Znajdź moją kartę",
+  "Activar sonido": "Włącz dźwięk",
+  "Quitar sonido": "Wycisz",
   "¿Cuál es tu jugador?": "Którym graczem jesteś?",
   "Carta de {n}": "Karta: {n}",
   "Las cartas salen de las partidas públicas: con 5 se desbloquea la suya.": "Karty powstają z meczów publicznych: 5 odblokowuje jego kartę.",

@@ -1245,7 +1245,9 @@ function promo() {
 const promoDue = () => { const g = promo(); if (!g || isBot() || !tourDone() || route().view === 'admin') return false; try { return localStorage.getItem(PROMO_KEY) !== g.id; } catch { return false; } };
 function promoSheet() {
   const g = promo(); if (!g) return;
-  const media = `<video class="gw-video${g.kind === 'cards' ? ' tall' : ''}" src="${esc(g.video)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"${REDUCED.matches ? ' controls' : ' autoplay'}></video>`;
+  // el de las cartas lleva música: empieza en silencio (los navegadores no dejan otra cosa) y con un botón para oírlo
+  const snd = g.kind === 'cards' ? `<button type="button" class="gw-snd" data-snd aria-pressed="false" aria-label="${esc(t('Activar sonido'))}">${SND_OFF}<span>${esc(t('Activar sonido'))}</span></button>` : '';
+  const media = `<div class="gw-vwrap${g.kind === 'cards' ? ' tall' : ''}"><video class="gw-video${g.kind === 'cards' ? ' tall' : ''}" src="${esc(g.video)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"${REDUCED.matches ? ' controls' : ' autoplay'}></video>${snd}</div>`;
   const body = g.kind === 'cards'
     ? `<p class="gw-lead">${esc(t('Cada jugador tiene ya su carta de SlapScore: su media, su rareza y la telaraña de sus atributos. Sube una captura de tu skin, se recorta sola y sale en tu carta; luego, expórtala y compártela.'))}</p>
       ${ME ? `<a class="btn primary" href="#j-${esc(ME[0])}" data-close data-promo-go="cards" data-promo-me autofocus>${esc(t('Ver mi carta'))}${ICON.right}</a>` : `<button type="button" class="btn primary" data-promo-go="cards" data-promo-pick autofocus>${esc(t('Buscar mi carta'))}${ICON.right}</button>`}`
@@ -1255,7 +1257,16 @@ function promoSheet() {
     <div class="sheet-b dc-note gw-note">${media}
       ${body}<button type="button" class="btn dc-later" data-close>${esc(t('Ahora no'))}</button></div>`, 'dc-sheet gw-sheet');
   const vid = $('.gw-video', ovl); if (vid && !REDUCED.matches) { vid.muted = true; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.controls = true; }); }
+  const sb = $('[data-snd]', ovl);
+  if (sb && vid) sb.addEventListener('click', () => {
+    const on = vid.muted;   // se enciende: desde el principio, para oírlo entero
+    vid.muted = !on; if (on) { vid.currentTime = 0; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    sb.setAttribute('aria-pressed', String(on)); sb.setAttribute('aria-label', t(on ? 'Quitar sonido' : 'Activar sonido'));
+    sb.innerHTML = `${on ? SND_ON : SND_OFF}<span>${esc(t(on ? 'Quitar sonido' : 'Activar sonido'))}</span>`;
+  });
 }
+const SND_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+const SND_ON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
 function maybePromoNote(tries = 0) {
   if (!promoDue()) { gwThisVisit = false; return; }
   if ($('#ovl') || $('#lang-menu') || document.querySelector('.tour')) { if (tries < 8) setTimeout(() => maybePromoNote(tries + 1), 2000); else gwThisVisit = false; return; }
