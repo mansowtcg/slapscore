@@ -218,8 +218,14 @@ const MIN = 60_000;
 const seedSet = new Set(seeds.filter((id) => !hidP.has(id)));
 const prio = new Set(seeds.filter((id) => !hidP.has(id)));
 Object.entries(players).filter(([, p]) => p.mmr != null && !p.gone).sort((a, b) => b[1].mmr - a[1].mmr).slice(0, TOP_N).forEach(([id]) => prio.add(id));
+// SOLO JUGADORES ACTIVOS (Erveon, Oddshot, 17 dic 2026): se pueden seguir usando los endpoints de slapshot.gg solo para
+// jugadores activos, nunca para todos los IDs. Lo que carga su base de datos es pedir el historial de quien lleva mucho sin
+// jugar (recorre cientos de miles de partidos). Activo = con un partido en los últimos ACTIVE_DAYS días (por defecto 14).
+// Quien vuelve a jugar reaparece solo, en los partidos de los activos. Ni los seguidos ni los de más MMR se libran.
+const ACTIVE = Math.max(1, Number(process.env.ACTIVE_DAYS || 14)) * D;
+const isActive = (p) => !!(p && p.seen && Date.now() - p.seen < ACTIVE);
 // Rangos: mientras haya muchos jugadores sin rango consultado, los destacados ceden sitio y el 70-85 % del resto son de rango
-const RANK_WINDOW = 60 * D;
+const RANK_WINDOW = ACTIVE;
 const backlog = Object.values(players).filter((p) => !p.rchk && !p.gone && p.seen && NOW - p.seen < RANK_WINDOW).length;
 const PRIO_SHARE = backlog > 200 ? 0.45 : 0.6;   // tope de peticiones para destacados (los seguidos van siempre)
 const RANKED_SHARE = backlog > 300 ? 0.85 : backlog > 40 ? 0.7 : 0.35;
@@ -235,6 +241,7 @@ function interval(id, p) {
   return 7 * D;
 }
 function historyScore(id, p) {
+  if (!isActive(p)) return -1;
   if (p.gone && Date.now() - (p.chk || 0) < 30 * D) return -1;
   // nunca revisados: cuentan como si llevaran un rato pendientes (más si jugaron hace poco), sin tapar a los que juegan ahora
   if (!p.chk) { const age = Date.now() - (p.seen || p.found || 0); return (age < D ? 3 : 1.5) * 1e6 + Math.min(p.hits || 0, 50) * 1e4 + (p.mmr || 0); }
@@ -248,7 +255,7 @@ function prioScore(id, p) {
   return s < 0 ? -1 : (seedSet.has(id) ? 1e14 : 0) + s;
 }
 function rankedScore(id, p) {
-  if (p.gone || !p.seen) return -1;
+  if (p.gone || !isActive(p)) return -1;
   const age = Date.now() - p.seen;
   if (age > RANK_WINDOW) return -1;
   const since = p.rchk ? Date.now() - p.rchk : Infinity;
@@ -345,6 +352,7 @@ while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
   }
   if (!id) break;
   const p = players[id];
+  if (!isActive(p)) { console.log(`  ${id}: no está activo, no se pide`); break; }
   const r = await get(API + encodeURIComponent(id) + (kind === 'ranked' ? '/ranked' : ''));
   if (r.err) {
     console.log(`  ${kind} ${id}: ${r.err} ${r.status || ''}`);
