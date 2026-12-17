@@ -1,0 +1,37 @@
+name: Probar el API oficial
+# A mano: unas pocas peticiones al API público de Slapshot (staging o producción) con la clave del secreto
+# SLAPSHOT_API_KEY, para ver qué devuelve cada endpoint. No toca los datos ni la web.
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: 'Entorno: staging o api (producción)'
+        default: 'staging'
+      players:
+        description: 'IDs de jugadores (como mucho 3, separados por comas)'
+        default: '1545491,10'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probar
+        env:
+          SLAPSHOT_API_KEY: ${{ secrets.SLAPSHOT_API_KEY }}
+          SLAPSHOT_API_ENV: ${{ github.event.inputs.env }}
+          PLAYER_IDS: ${{ github.event.inputs.players }}
+        run: node crawler/api-check.js
