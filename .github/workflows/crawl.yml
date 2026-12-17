@@ -90,8 +90,11 @@ jobs:
           DATA_DIR: data
         # torneos e IDs de sus partidos (como mucho una vez por hora): crawler/eurocups.js
         run: node crawler/eurocups.js api
+      # APAGADO (17 dic 2026): Erveon (Oddshot) pidió no leer la web pública de slapshot.gg de forma automática; el
+      # acceso automatizado está prohibido y cargaba su base de datos. Los partidos llegarán por el API público oficial
+      # cuando lo publiquen. Solo vuelve a funcionar con la variable del repositorio SLAPSHOT_GG_CRAWL = on.
       - name: Rastrear slapshot.gg
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.go == 'true' && vars.SLAPSHOT_GG_CRAWL == 'on'
         env:
           # encadenadas: 3 min (9 peticiones/min, el límite de slapshot.gg es 10) y se publica; así la web se actualiza cada 3-4 min
           # a mano: lo que se pida a 9/min; cambios de ajustes: 1 min
@@ -246,6 +249,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Sin el rastreo de slapshot.gg no hay cadena: basta con el reloj (cada 30 minutos) para la EUSL y las EURO Cups.
+          if [ "${{ vars.SLAPSHOT_GG_CRAWL }}" != "on" ]; then echo "Rastreo de slapshot.gg apagado: sin cadena, solo el reloj."; exit 0; fi
           # Si esta pasada ha fallado antes de publicar la web, se espera un poco para no repetir el fallo en bucle.
           # Si la web sí se ha publicado (p. ej. solo ha fallado la liga EUSL), se sigue al ritmo normal.
           if [ "${{ job.status }}" != "success" ] && [ "${{ steps.deploy.outcome }}" != "success" ]; then
