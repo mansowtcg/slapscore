@@ -21,7 +21,8 @@ name = "MAIL"
 crons = ["7,37 * * * *", "*/3 * * * *"]
 
 # Durable Objects con SQLite (incluidos en el plan gratuito):
-# Stats: estadísticas de visitas. Push: avisos en el móvil (suscripciones, claves VAPID y avisos ya enviados)
+# Stats: estadísticas de visitas. Push: avisos en el móvil (suscripciones, claves VAPID y avisos ya enviados).
+# Queue: la cola de partidas en directo del API oficial de Slapshot (recuentos cada 3 minutos, 35 días)
 [[durable_objects.bindings]]
 name = "STATS"
 class_name = "Stats"
@@ -30,6 +31,10 @@ class_name = "Stats"
 name = "PUSH"
 class_name = "Push"
 
+[[durable_objects.bindings]]
+name = "QUEUE"
+class_name = "Queue"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Stats"]
@@ -37,3 +42,7 @@ new_sqlite_classes = ["Stats"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Push"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Queue"]

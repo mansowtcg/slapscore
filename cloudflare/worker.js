@@ -8,7 +8,8 @@
 //  5) si la web deja de actualizarse, avisa al administrador por email (alerts.js), y
 //  6) sirve la web en todas sus direcciones (/players, /jugador/123...), con la vista previa de cada página (preview.js), y
 //  7) recibe los avisos de Ko-fi para poner la insignia ♥ Supporter (kofi.js), y
-//  8) manda los avisos en el móvil de los jugadores favoritos (push.js, cada 3 minutos).
+//  8) manda los avisos en el móvil de los jugadores favoritos y de la lista de deseos de la tienda (push.js, cada 3 minutos), y
+//  9) apunta la cola de partidas en directo del API oficial de Slapshot (queue.js, cada 3 minutos; GET /api/queue).
 //
 // Buzón: los mensajes se guardan en el KV "FEEDBACK" (lo crea el flujo de GitHub al publicar).
 // No se guarda la IP: solo un resumen cifrado de un minuto para frenar envíos en bucle.
@@ -22,12 +23,13 @@ import { checkHealth, getAlerts, putAlerts, okEmail, sendMail } from './alerts.j
 import { preview, playerExists } from './preview.js';
 import { webhook as kofiHook, admin as kofiAdmin } from './kofi.js';
 import { Push } from './push.js';
+import { Queue, queueSample, queueStub } from './queue.js';
 import { interactions as discordBot } from './bot.js';
 import { embed } from './embed.js';
 import { findPlayers, profile, summary, ratingText, SITE } from './lookup.js';
 import { pathFor } from '../assets/routes.js';
 import { gzJSON } from './preview.js';
-export { Stats, Push };
+export { Stats, Push, Queue };
 
 const TYPES = new Set(['idea', 'bug', 'other']);
 const MAX_TEXT = 2000, MAX_CONTACT = 120, MAX_PAGE = 300, LIST_LIMIT = 300;
@@ -241,19 +243,26 @@ async function push(request, env, path) {
   const op = { '/api/push/sub': '/sub', '/api/push/unsub': '/unsub', '/api/push/test': '/test' }[path];
   if (!op || request.method !== 'POST') return json({ error: 'not found' }, 404, request, env);
   if (!allowedOrigin(request, env)) return json({ error: 'origin' }, 403, request, env);
-  if (Number(request.headers.get('content-length') || 0) > 4096) return json({ error: 'bad' }, 413, request, env);
-  let b = null; try { b = JSON.parse((await request.text()).slice(0, 4096)); } catch {}
+  if (Number(request.headers.get('content-length') || 0) > 8192) return json({ error: 'bad' }, 413, request, env);
+  let b = null; try { b = JSON.parse((await request.text()).slice(0, 8192)); } catch {}
   if (!b || typeof b !== 'object') return json({ error: 'bad' }, 400, request, env);
-  const body = op === '/sub' ? { sub: b.sub, ids: b.ids, lang: b.lang, ip: ipKey(request.headers.get('cf-connecting-ip') || '') } : { endpoint: b.endpoint };
+  const body = op === '/sub' ? { sub: b.sub, ids: b.ids, wish: b.wish, lang: b.lang, ip: ipKey(request.headers.get('cf-connecting-ip') || '') } : { endpoint: b.endpoint };
   const r = await pushStub(env).fetch('https://push' + op, { method: 'POST', body: JSON.stringify(body) });
   return json(await r.json().catch(() => ({})), r.status, request, env);
+}
+// Cola en directo (queue.js): lo de ahora y la media por hora. Se guarda un minuto en la caché del navegador.
+async function queue(request, env) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'not found' }, 404, request, env);
+  if (!env.QUEUE) return json({ error: 'unavailable' }, 503, request, env);
+  const r = await queueStub(env).fetch('https://queue/get');
+  return json(await r.json().catch(() => ({})), r.status, request, env, { 'cache-control': 'public, max-age=60' });
 }
 async function pushTick(env) {
   if (!env.PUSH) return;
   const r = await env.ASSETS.fetch(new Request('https://slapscore.app/data/events.json'));
   if (!r.ok) return;
   const ev = await r.json().catch(() => null); if (!ev) return;
-  const res = await pushStub(env).fetch('https://push/tick', { method: 'POST', body: JSON.stringify({ m: ev.m || [], r: ev.r || [] }) });
+  const res = await pushStub(env).fetch('https://push/tick', { method: 'POST', body: JSON.stringify({ m: ev.m || [], r: ev.r || [], s: ev.s || null }) });
   const st = await res.json().catch(() => ({}));
   if (st.jobs) console.log(`avisos: ${st.jobs} pendientes, ${st.ok} enviados, ${st.gone} caducados, ${st.fail} fallidos`);
 }
@@ -364,7 +373,7 @@ async function rating(request, env, ctx) {
 // ---------- buscadores: robots.txt y sitemap.xml ----------
 const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n\nSitemap: ${SITE}/sitemap.xml\n`;
 // Secciones de la web y los jugadores con al menos 5 partidos en SlapScore (cada página enlaza sus otros idiomas)
-const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'eurocups', 'eusl', 'notas', 'novedades'];
+const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'tienda', 'eurocups', 'eusl', 'notas', 'novedades'];
 async function sitemap(request, env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(`${SITE}/sitemap.xml`);
   if (cache) { const hit = await cache.match(key); if (hit) return hit; }
@@ -390,6 +399,7 @@ export default {
     if (path === '/api/alerts' || path === '/api/alerts/test') return alerts(request, env, path);
     if (path === '/api/kofi' || path.startsWith('/api/kofi/')) return kofi(request, env, path);
     if (path.startsWith('/api/push/')) return push(request, env, path);
+    if (path === '/api/queue') return queue(request, env);
     if (path === '/api/rating') return rating(request, env, ctx);
     if (path === '/api/discord') return discordBot(request, env);
     if (path === '/embed/eurocups' || path.startsWith('/embed/eurocups/')) return embed(request, env, path);
@@ -405,7 +415,10 @@ export default {
   },
   async scheduled(event, env, ctx) {
     // cada 3 minutos: avisos en el móvil; a las y 7 y a las y 37: estado de la web y del robot
-    if (event && event.cron === '*/3 * * * *') { await pushTick(env).catch((e) => console.log('avisos móvil: ' + (e && e.message))); return; }
+    if (event && event.cron === '*/3 * * * *') {
+      await Promise.all([pushTick(env).catch((e) => console.log('avisos móvil: ' + (e && e.message))), queueSample(env).catch((e) => console.log('cola: ' + (e && e.message)))]);
+      return;
+    }
     const health = checkHealth(env).catch((e) => console.log('avisos: ' + (e && e.message)));
     if (ctx && ctx.waitUntil) ctx.waitUntil(health); else await health;
     if (!env.GH_DISPATCH_TOKEN || !env.GH_REPO) return;

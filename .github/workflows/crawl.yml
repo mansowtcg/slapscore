@@ -124,6 +124,19 @@ jobs:
           DATA_DIR: data
         # los de hoy (Adivina la nota y Más o menos): crawler/games.js, una vez al día
         run: node crawler/games.js
+      # API público oficial de Slapshot (Oddshot): tienda del juego, traje y título de los jugadores destacados (crawler/official.js).
+      # Clave: secreto SLAPSHOT_API_KEY. Entorno: variable SLAPSHOT_API_ENV (staging, por defecto, o api = producción).
+      # Con staging no se publica nada (son datos de prueba) salvo la tienda si la variable SHOP_FROM_STAGING = on.
+      - name: API oficial (tienda y trajes)
+        if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          SLAPSHOT_API_KEY: ${{ secrets.SLAPSHOT_API_KEY }}
+          SLAPSHOT_API_ENV: ${{ vars.SLAPSHOT_API_ENV || 'staging' }}
+          SHOP_FROM_STAGING: ${{ vars.SHOP_FROM_STAGING }}
+          DISCORD_WEBHOOK_SHOP: ${{ secrets.DISCORD_WEBHOOK_SHOP }}
+          DATA_DIR: data
+        run: node crawler/official.js
       - name: Avisos en Discord
         if: steps.gate.outputs.go == 'true'
         continue-on-error: true
@@ -226,6 +239,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          # el Worker usa la clave del API oficial para la cola en directo (cloudflare/queue.js)
+          SLAPSHOT_API_KEY: ${{ secrets.SLAPSHOT_API_KEY }}
+          SLAPSHOT_API_ENV: ${{ vars.SLAPSHOT_API_ENV || 'staging' }}
         run: |
           # Cabeceras (caché y seguridad): archivo _headers del repositorio
           WR="npx -y wrangler@4.146.0"
@@ -236,12 +252,16 @@ jobs:
           if [ -n "$KV" ]; then printf '\n[[kv_namespaces]]\nbinding = "FEEDBACK"\nid = "%s"\n' "$KV" >> wrangler.toml; echo "Buzón: KV $KV"
           else echo "::warning::No se pudo preparar el almacén del buzón: el token de Cloudflare necesita el permiso Workers KV Storage (Edit)."; fi
           SEC=""
-          if [ -n "$DISPATCH_TOKEN" ]; then SEC="$RUNNER_TEMP/cf.env"; printf 'GH_DISPATCH_TOKEN=%s\n' "$DISPATCH_TOKEN" > "$SEC"; fi
-          if ! $WR deploy --var "GH_REPO:$GITHUB_REPOSITORY" ${SEC:+--secrets-file "$SEC"}; then
+          if [ -n "$DISPATCH_TOKEN$SLAPSHOT_API_KEY" ]; then SEC="$RUNNER_TEMP/cf.env"; : > "$SEC"; chmod 600 "$SEC"
+            if [ -n "$DISPATCH_TOKEN" ]; then printf 'GH_DISPATCH_TOKEN=%s\n' "$DISPATCH_TOKEN" >> "$SEC"; fi
+            if [ -n "$SLAPSHOT_API_KEY" ]; then printf 'SLAPSHOT_API_KEY=%s\n' "$SLAPSHOT_API_KEY" >> "$SEC"; fi
+          fi
+          case "$SLAPSHOT_API_ENV" in api|staging) ;; *) SLAPSHOT_API_ENV=staging ;; esac
+          if ! $WR deploy --var "GH_REPO:$GITHUB_REPOSITORY" --var "SLAPSHOT_API_ENV:$SLAPSHOT_API_ENV" ${SEC:+--secrets-file "$SEC"}; then
             # si Cloudflare no deja usar el envío de emails (avisos), se publica sin él para que la web no se quede atrás
             echo "::warning::No se pudo publicar con el envío de emails (avisos al administrador). Se publica sin él."
             node -e 'const f="wrangler.toml",fs=require("fs");fs.writeFileSync(f,fs.readFileSync(f,"utf8").replace(/\[\[send_email\]\][^\[]*/,""))'
-            $WR deploy --var "GH_REPO:$GITHUB_REPOSITORY" ${SEC:+--secrets-file "$SEC"}
+            $WR deploy --var "GH_REPO:$GITHUB_REPOSITORY" --var "SLAPSHOT_API_ENV:$SLAPSHOT_API_ENV" ${SEC:+--secrets-file "$SEC"}
           fi
           rm -f "$RUNNER_TEMP/cf.env"
       - name: Programar la siguiente pasada

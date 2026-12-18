@@ -7,7 +7,7 @@
 // - La web pública de slapshot.gg NO se puede leer de forma automática (lo prohíben y cargaba su base de datos).
 
 const ENVS = { staging: 'https://staging.slapshot.gg/api/public', api: 'https://api.slapshot.gg/api/public' };
-const GAP_MS = 3200;
+const GAP_MS = Math.max(Number(process.env.SLAPSHOT_GAP_MS) || 3200, process.env.CI ? 3200 : 0);   // SLAPSHOT_GAP_MS: solo para pruebas en local
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function client({ key = process.env.SLAPSHOT_API_KEY, env = process.env.SLAPSHOT_API_ENV || 'staging', log = () => {} } = {}) {

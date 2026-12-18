@@ -1,9 +1,11 @@
-// Avisos en el móvil (Web Push) de los jugadores favoritos: termina un partido o sube de rango.
+// Avisos en el móvil (Web Push) de los jugadores favoritos: termina un partido o sube de rango. Y de la lista de deseos
+// de la tienda del juego: un objeto que se quiere vuelve a la tienda (suceso «s» que deja crawler/official.js).
 // Todo vive en el Durable Object "Push" (SQLite): las suscripciones de los navegadores (con los IDs de sus favoritos),
 // las claves VAPID (las genera él mismo la primera vez; la privada nunca sale de aquí) y qué avisos ya se mandaron.
 // Cada 3 minutos el reloj del Worker le pasa los sucesos que deja el robot en data/events.json y él manda los avisos,
 // cifrados como pide el estándar (RFC 8291, aes128gcm) y firmados con VAPID (RFC 8292).
-// No se guarda nada de la persona: solo la dirección de envío que da su navegador, sus claves de cifrado y los IDs que sigue.
+// No se guarda nada de la persona: solo la dirección de envío que da su navegador, sus claves de cifrado, los IDs que sigue
+// y las claves de los objetos de su lista de deseos.
 
 const enc = new TextEncoder();
 export const b64u = (buf) => { let s = ''; new Uint8Array(buf).forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -48,13 +50,13 @@ export async function vapidAuth(endpoint, keys, now = Date.now()) {
 
 // Textos de los avisos
 const TXT = {
-  es: { W: 'Victoria', L: 'Derrota', D: 'Empate', rt: 'nota', up: '{n} sube a {r}', upb: 'Nuevo rango en Slapshot: Rebound', also: 'también {n}', pub: 'Pública', cus: 'Custom', dec: ',' },
-  en: { W: 'Win', L: 'Loss', D: 'Draw', rt: 'rating', up: '{n} ranked up to {r}', upb: 'New rank in Slapshot: Rebound', also: 'also {n}', pub: 'Public', cus: 'Custom', dec: '.' },
-  fr: { W: 'Victoire', L: 'Défaite', D: 'Nul', rt: 'note', up: '{n} passe {r}', upb: 'Nouveau rang dans Slapshot: Rebound', also: 'aussi {n}', pub: 'Publique', cus: 'Custom', dec: ',' },
-  de: { W: 'Sieg', L: 'Niederlage', D: 'Unentschieden', rt: 'Note', up: '{n} steigt auf {r} auf', upb: 'Neuer Rang in Slapshot: Rebound', also: 'auch {n}', pub: 'Öffentlich', cus: 'Custom', dec: ',' },
-  pt: { W: 'Vitória', L: 'Derrota', D: 'Empate', rt: 'nota', up: '{n} subiu para {r}', upb: 'Novo rank no Slapshot: Rebound', also: 'também {n}', pub: 'Pública', cus: 'Custom', dec: ',' },
-  tr: { W: 'Galibiyet', L: 'Mağlubiyet', D: 'Beraberlik', rt: 'not', up: '{n} {r} rütbesine yükseldi', upb: "Slapshot: Rebound'da yeni rütbe", also: 'ayrıca {n}', pub: 'Açık', cus: 'Özel', dec: ',' },
-  pl: { W: 'Zwycięstwo', L: 'Porażka', D: 'Remis', rt: 'ocena', up: '{n} awansuje na {r}', upb: 'Nowa ranga w Slapshot: Rebound', also: 'także {n}', pub: 'Publiczny', cus: 'Custom', dec: ',' },
+  es: { W: 'Victoria', L: 'Derrota', D: 'Empate', rt: 'nota', up: '{n} sube a {r}', upb: 'Nuevo rango en Slapshot: Rebound', also: 'también {n}', pub: 'Pública', cus: 'Custom', dec: ',', shop: 'En la tienda: {n}', shop2: '{n} y {k} más', shopb: 'De tu lista de deseos · Slapshot: Rebound' },
+  en: { W: 'Win', L: 'Loss', D: 'Draw', rt: 'rating', up: '{n} ranked up to {r}', upb: 'New rank in Slapshot: Rebound', also: 'also {n}', pub: 'Public', cus: 'Custom', dec: '.', shop: 'In the shop: {n}', shop2: '{n} and {k} more', shopb: 'From your wishlist · Slapshot: Rebound' },
+  fr: { W: 'Victoire', L: 'Défaite', D: 'Nul', rt: 'note', up: '{n} passe {r}', upb: 'Nouveau rang dans Slapshot: Rebound', also: 'aussi {n}', pub: 'Publique', cus: 'Custom', dec: ',', shop: 'Dans la boutique : {n}', shop2: '{n} et {k} de plus', shopb: 'De ta liste de souhaits · Slapshot: Rebound' },
+  de: { W: 'Sieg', L: 'Niederlage', D: 'Unentschieden', rt: 'Note', up: '{n} steigt auf {r} auf', upb: 'Neuer Rang in Slapshot: Rebound', also: 'auch {n}', pub: 'Öffentlich', cus: 'Custom', dec: ',', shop: 'Im Shop: {n}', shop2: '{n} und {k} weitere', shopb: 'Von deiner Wunschliste · Slapshot: Rebound' },
+  pt: { W: 'Vitória', L: 'Derrota', D: 'Empate', rt: 'nota', up: '{n} subiu para {r}', upb: 'Novo rank no Slapshot: Rebound', also: 'também {n}', pub: 'Pública', cus: 'Custom', dec: ',', shop: 'Na loja: {n}', shop2: '{n} e mais {k}', shopb: 'Da sua lista de desejos · Slapshot: Rebound' },
+  tr: { W: 'Galibiyet', L: 'Mağlubiyet', D: 'Beraberlik', rt: 'not', up: '{n} {r} rütbesine yükseldi', upb: "Slapshot: Rebound'da yeni rütbe", also: 'ayrıca {n}', pub: 'Açık', cus: 'Özel', dec: ',', shop: 'Mağazada: {n}', shop2: '{n} ve {k} tane daha', shopb: 'İstek listenden · Slapshot: Rebound' },
+  pl: { W: 'Zwycięstwo', L: 'Porażka', D: 'Remis', rt: 'ocena', up: '{n} awansuje na {r}', upb: 'Nowa ranga w Slapshot: Rebound', also: 'także {n}', pub: 'Publiczny', cus: 'Custom', dec: ',', shop: 'W sklepie: {n}', shop2: '{n} i {k} więcej', shopb: 'Z twojej listy życzeń · Slapshot: Rebound' },
 };
 const TIER = { BRONZE: 'Bronze', SILVER: 'Silver', GOLD: 'Gold', PLAT: 'Platinum', DIAMOND: 'Diamond', LEGEND: 'Legend' };
 const rankName = (rk) => { const [t, n] = String(rk || '').split('_'); return (TIER[t] || t || '') + (n ? ' ' + n : ''); };
@@ -71,6 +73,13 @@ export function matchNote(e, followed, lang) {
   if (followed.length > 1) bits.push(fill(T.also, { n: followed.slice(1).map((x) => short(x[1], 24)).join(', ') }));
   return { title: `${short(p[1])} · ${T[res]} ${score(e.s, p[2])}`, body: bits.join(' · '), url: matchUrl(e), tag: 'm' + e.i };
 }
+export function shopNote(items, lang) {
+  const T = TXT[lang] || TXT.en, n = short(items[0][1]);
+  return { title: fill(T.shop, { n: items.length > 1 ? fill(T.shop2, { n, k: items.length - 1 }) : n }), body: items.length > 1 ? items.slice(0, 4).map((x) => short(x[1], 30)).join(', ') : T.shopb, url: '/shop', tag: 'shop' };
+}
+// resumen corto de una dirección de envío (para apuntar qué avisos de la tienda ya se mandaron)
+const epKey = (ep) => { let h = 2166136261; for (let i = 0; i < ep.length; i++) h = Math.imul(h ^ ep.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+const WISH_OK = /^[a-z0-9_#-]{1,80}$/i, MAX_WISH = 60;
 export function rankNote(r, lang) {
   const T = TXT[lang] || TXT.en;
   return { title: fill(T.up, { n: short(r.n), r: rankName(r.to) }), body: T.upb, url: `/j/${r.id}`, tag: 'r' + r.id };
@@ -85,7 +94,9 @@ export class Push {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS fol (pid TEXT, ep TEXT, PRIMARY KEY (pid, ep))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sent (id TEXT PRIMARY KEY, t INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wish (k TEXT, ep TEXT, PRIMARY KEY (k, ep))`);
   }
+  drop(ep) { for (const tb of ['subs', 'fol', 'wish']) this.sql.exec(`DELETE FROM ${tb} WHERE ep = ?`, ep); }
   async keys() {
     if (this._keys) return this._keys;
     const row = this.sql.exec(`SELECT v FROM kv WHERE k = 'vapid'`).toArray()[0];
@@ -103,7 +114,7 @@ export class Push {
   async fetch(request) {
     const url = new URL(request.url), out = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json' } });
     if (url.pathname === '/key') return out({ key: (await this.keys()).pub });
-    if (url.pathname === '/count') return out({ subs: this.sql.exec('SELECT COUNT(*) AS n FROM subs').one().n, follows: this.sql.exec('SELECT COUNT(*) AS n FROM fol').one().n });
+    if (url.pathname === '/count') return out({ subs: this.sql.exec('SELECT COUNT(*) AS n FROM subs').one().n, follows: this.sql.exec('SELECT COUNT(*) AS n FROM fol').one().n, wishes: this.sql.exec('SELECT COUNT(*) AS n FROM wish').one().n });
     let b = null; try { b = await request.json(); } catch {}
     if (!b || typeof b !== 'object') return out({ error: 'bad' }, 400);
     if (url.pathname === '/sub') {
@@ -118,11 +129,13 @@ export class Push {
         ON CONFLICT(ep) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang, ids = excluded.ids, fails = 0`, ep, k.p256dh, k.auth, lang, JSON.stringify(ids), Date.now(), Date.now());
       this.sql.exec('DELETE FROM fol WHERE ep = ?', ep);
       for (const id of ids) this.sql.exec('INSERT OR IGNORE INTO fol (pid, ep) VALUES (?, ?)', id, ep);
-      return out({ ok: true, ids: ids.length });
+      const wish = [...new Set((Array.isArray(b.wish) ? b.wish : []).map(String).filter((x) => WISH_OK.test(x)))].slice(0, MAX_WISH);
+      this.sql.exec('DELETE FROM wish WHERE ep = ?', ep);
+      for (const k of wish) this.sql.exec('INSERT OR IGNORE INTO wish (k, ep) VALUES (?, ?)', k, ep);
+      return out({ ok: true, ids: ids.length, wish: wish.length });
     }
     if (url.pathname === '/unsub') {
-      const ep = String(b.endpoint || '');
-      this.sql.exec('DELETE FROM subs WHERE ep = ?', ep); this.sql.exec('DELETE FROM fol WHERE ep = ?', ep);
+      this.drop(String(b.endpoint || ''));
       return out({ ok: true });
     }
     if (url.pathname === '/tick') return out(await this.tick(b));
@@ -143,10 +156,10 @@ export class Push {
       const body = await encrypt(JSON.stringify(note), row.p256dh, row.auth);
       r = await fetch(row.ep, { method: 'POST', body, headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '3600', urgency: 'normal', topic: String(note.tag || '').replace(/[^\w-]/g, '').slice(0, 32), authorization: await vapidAuth(row.ep, keys) } });
     } catch { return 'fail'; }
-    if (r.status === 404 || r.status === 410) { this.sql.exec('DELETE FROM subs WHERE ep = ?', row.ep); this.sql.exec('DELETE FROM fol WHERE ep = ?', row.ep); return 'gone'; }
+    if (r.status === 404 || r.status === 410) { this.drop(row.ep); return 'gone'; }
     if (r.ok) { this.sql.exec('UPDATE subs SET ok = ?, fails = 0 WHERE ep = ?', Date.now(), row.ep); return 'ok'; }
     this.sql.exec('UPDATE subs SET fails = fails + 1 WHERE ep = ?', row.ep);
-    if ((this.sql.exec('SELECT fails FROM subs WHERE ep = ?', row.ep).toArray()[0] || {}).fails > 20) { this.sql.exec('DELETE FROM subs WHERE ep = ?', row.ep); this.sql.exec('DELETE FROM fol WHERE ep = ?', row.ep); }
+    if ((this.sql.exec('SELECT fails FROM subs WHERE ep = ?', row.ep).toArray()[0] || {}).fails > 20) this.drop(row.ep);
     return 'fail';
   }
   // Sucesos nuevos del robot -> avisos a quien sigue a esos jugadores
@@ -172,10 +185,24 @@ export class Push {
       if (now - (r.t || 0) <= 6 * 3600_000) for (const row of this.sql.exec('SELECT ep FROM fol WHERE pid = ?', String(r.id)).toArray()) jobs.push([row.ep, (lang) => rankNote(r, lang)]);
       this.sql.exec('INSERT OR IGNORE INTO sent (id, t) VALUES (?, ?)', id, now);
     }
-    const stats = { jobs: jobs.length, ok: 0, gone: 0, fail: 0 };
-    for (const [ep, make] of jobs.slice(0, MAX_SEND)) {
-      const row = this.sql.exec('SELECT * FROM subs WHERE ep = ?', ep).toArray()[0]; if (!row) continue;
-      stats[await this.send(row, make(row.lang), keys)]++;
+    // tienda: los objetos de la lista de deseos que acaban de entrar (en las 12 h siguientes a la rotación), un aviso por
+    // navegador con todos los suyos. Lo que no cabe en esta vuelta se manda en la siguiente (se apunta al mandarlo).
+    const shopJobs = [];
+    const sh = ev.s && Array.isArray(ev.s.items) ? ev.s.items.slice(0, 200).filter((x) => Array.isArray(x) && WISH_OK.test(String(x[0])) && now - Date.parse(x[3]) <= 12 * 3600_000 && now >= Date.parse(x[3])) : [];
+    if (sh.length) {
+      const byK = new Map(sh.map((x) => [String(x[0]), x]));
+      const rows = this.sql.exec(`SELECT k, ep FROM wish WHERE k IN (${[...byK.keys()].map(() => '?').join(',')})`, ...byK.keys()).toArray();
+      const byEp = new Map();
+      for (const r of rows) { const x = byK.get(r.k), id = `w${r.k}:${x[3]}:${epKey(r.ep)}`; if (done(id)) continue; if (!byEp.has(r.ep)) byEp.set(r.ep, []); byEp.get(r.ep).push([x, id]); }
+      for (const [ep, list] of byEp) shopJobs.push([ep, (lang) => shopNote(list.map((y) => y[0]), lang), list.map((y) => y[1])]);
+    }
+    const stats = { jobs: jobs.length + shopJobs.length, ok: 0, gone: 0, fail: 0 };
+    let budget = MAX_SEND;
+    for (const [ep, make, ids] of [...jobs, ...shopJobs]) {
+      if (budget-- <= 0) break;
+      const row = this.sql.exec('SELECT * FROM subs WHERE ep = ?', ep).toArray()[0];
+      if (row) stats[await this.send(row, make(row.lang), keys)]++;
+      if (ids) for (const id of ids) this.sql.exec('INSERT OR IGNORE INTO sent (id, t) VALUES (?, ?)', id, now);
     }
     return stats;
   }
