@@ -638,7 +638,7 @@ export async function cardImage(o, X, cv) {
   while (fs > 40 && c.measureText(nm).width > PW - 200) { fs -= 2; c.font = F(800, fs, true); }
   c.fillStyle = fl ? BLACK : '#FFFFFF'; c.textAlign = 'left'; c.fillText(nm, 70, 56 + fs * 0.36);
   c.restore();
-  caps(c, `NO. ${o.id}`, CW - 84, by0 + 96 + (CW - 84 - PX) * ang, 20, fl ? 'rgba(23,23,28,.75)' : 'rgba(255,255,255,.75)', 'right', 700, 0.12);
+  caps(c, `${o.title ? String(o.title).toUpperCase() + '  ·  ' : ''}NO. ${o.id}`, CW - 84, by0 + 96 + (CW - 84 - PX) * ang, 20, fl ? 'rgba(23,23,28,.75)' : 'rgba(255,255,255,.75)', 'right', 700, 0.12);
   // estadísticas con puntos guía, como el reverso de los cromos
   const stats = (x, y, w, rh, t) => {
     caps(c, 'AVERAGES', x, y, Math.round(22 * t), ink === BLACK ? 'rgba(23,23,28,.6)' : ink, 'left', 800, 0.18);

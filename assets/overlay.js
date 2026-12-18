@@ -149,6 +149,8 @@ export function renderOverlay(P, o, opts = {}) {
   const avg = s.avg != null ? `<span class="ov-big rt ${rcls(s.avg)}">${n1(s.avg)}</span>` : `<span class="ov-big rt none">–</span>`;
   const mode = o.m === 'pub' ? '' : `<span class="ov-tag">${esc(o.m === 'cus' ? T.cus : T.all)}</span>`;
   const last = s.fixed ? cnt(T.sel, s.k) : cnt(T.last, o.n);
+  // título del juego (API oficial de Slapshot), con su color
+  const gt = P._title && P._title[0] ? `<span class="ov-gt" style="color:${/^#[0-9a-f]{6}$/i.test(P._title[1] || '') ? P._title[1] : 'inherit'}">${esc(P._title[0])}</span>` : '';
   if (o.v === 'compact') {
     return `<div class="${cls}">${pic}<div class="ov-id"><b class="ov-name">${esc(P.n)}</b>${mmr || `<span class="ov-mmr">${esc(last)}</span>`}</div>
       <div class="ov-avg">${avg}<small>${esc(T.avg)}</small></div>
@@ -160,7 +162,7 @@ export function renderOverlay(P, o, opts = {}) {
       <div><b>${n1(s.g)}</b><small>${esc(T.g)}</small></div><div><b>${n1(s.a)}</b><small>${esc(T.a)}</small></div><div><b>${int(s.mvp)}</b><small>${esc(T.mvp)}</small></div></div>` : '';
   return `<div class="${cls}">
     <div class="ov-top">${brand}${mode}<span class="ov-last">${esc(last)}</span></div>
-    <div class="ov-main">${pic}<div class="ov-id"><b class="ov-name">${esc(P.n)}</b>${mmr}</div><div class="ov-avg">${avg}<small>${esc(T.avg)}</small></div></div>
+    <div class="ov-main">${pic}<div class="ov-id"><b class="ov-name">${esc(P.n)}</b>${gt}${mmr}</div><div class="ov-avg">${avg}<small>${esc(T.avg)}</small></div></div>
     <div class="ov-row"><div class="ov-chips">${chips || `<span class="ov-none">${esc(T.none)}</span>`}</div>${streak}</div>
     ${stats}</div>`;
 }
@@ -231,15 +233,23 @@ async function getData(url) {
   const buf = new Uint8Array(await r.arrayBuffer());
   return JSON.parse(buf[0] === 0x1f && buf[1] === 0x8b ? await gunzipText(buf) : new TextDecoder().decode(buf));
 }
+// Título del juego de los jugadores que se consultan en el API oficial de Slapshot (data/looks.json.gz, crawler/official.js).
+// Cambia poco: se pide como mucho cada 30 minutos; si no existe (sin la clave de producción), no sale nada.
+let looks = null, looksAt = 0;
+async function titles() {
+  if (Date.now() - looksAt > 30 * 60_000) { looksAt = Date.now(); looks = await getData(`/data/looks.json.gz?v=${Math.floor(looksAt / 1800_000)}`).catch(() => null); }
+  return (looks && looks.p) || {};
+}
+const withTitle = (P, T) => { if (P && T[P.id] && T[P.id].t) P._title = T[P.id].t; return P; };
 export async function fetchPlayer(pid) {
-  const j = await getData(`/data/p/${bucketOf(pid)}.json.gz?v=${Date.now()}`);
-  return (j && j[pid]) || null;
+  const [j, T] = await Promise.all([getData(`/data/p/${bucketOf(pid)}.json.gz?v=${Date.now()}`), titles()]);
+  return withTitle((j && j[pid]) || null, T);
 }
 // varios jugadores de una vez: un archivo por grupo, aunque compartan
 export async function fetchPlayers(ids) {
-  const files = new Map();
+  const files = new Map(), T = await titles();
   for (const id of ids) { const b = bucketOf(id); if (!files.has(b)) files.set(b, getData(`/data/p/${b}.json.gz?v=${Date.now()}`)); }
-  return Promise.all(ids.map(async (id) => { const j = await files.get(bucketOf(id)); return (j && j[id]) || null; }));
+  return Promise.all(ids.map(async (id) => { const j = await files.get(bucketOf(id)); return withTitle((j && j[id]) || null, T); }));
 }
 // La ficha resumida de un partido: está en el archivo de su día y su hora
 const inChunk = (c, hh) => c === 'all' || c === hh || (c.includes('-') && hh <= c.slice(0, 2) && hh >= c.slice(3, 5));

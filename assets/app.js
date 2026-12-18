@@ -30,6 +30,8 @@ function setIndex(idx) {
   S.dayMap = new Map((idx.days || []).map((d) => [d.d, d]));
   S.featured = new Set((idx.featured || []).map(String));
   if (Array.isArray(idx.sup)) idx.sup.forEach((id) => S.sup && S.sup.add(String(id)));   // supporters de Ko-fi (los junta el robot)
+  // la tienda solo sale en el menú si el robot la publica (API oficial de Slapshot)
+  document.querySelectorAll('[data-nav="tienda"]').forEach((a) => { a.hidden = !(idx.files && idx.files.shop); });
 }
 
 // ---------- favoritos (solo en este navegador) ----------
@@ -48,6 +50,20 @@ function toggleFav(id, name) {
   try { localStorage.setItem(FAV_KEY, JSON.stringify([...FAVS])); } catch {}
   pushResync();
   return FAVS.has(id);
+}
+
+// ---------- lista de deseos de la tienda (solo en este navegador; con los avisos activados, también en el Worker) ----------
+const WISH_KEY = 'slapscore-wish', WISH_MAX = 60;
+let WISH = [];
+try { WISH = (JSON.parse(localStorage.getItem(WISH_KEY) || '[]') || []).map(String).filter((k) => /^[a-z0-9_#-]{1,80}$/i.test(k)).slice(0, WISH_MAX); } catch {}
+const isWish = (k) => WISH.includes(String(k));
+function toggleWish(k) {
+  k = String(k);
+  if (isWish(k)) WISH = WISH.filter((x) => x !== k);
+  else { if (WISH.length >= WISH_MAX) { toast(t('Como mucho {n} objetos en la lista de deseos', { n: WISH_MAX })); return null; } WISH = [k, ...WISH]; trackEvent('wish'); }
+  try { localStorage.setItem(WISH_KEY, JSON.stringify(WISH)); } catch {}
+  pushResync();
+  return isWish(k);
 }
 
 // ---------- avisos en el móvil de los favoritos (Web Push) ----------
@@ -69,7 +85,7 @@ async function pushSub(create) {
 }
 async function pushSync(test) {
   const sub = await pushSub(false); if (!sub) return false;
-  const r = await postJSON('/api/push/sub', { sub: sub.toJSON(), ids: [...FAVS.keys()], lang: LANG });
+  const r = await postJSON('/api/push/sub', { sub: sub.toJSON(), ids: [...FAVS.keys()], wish: WISH, lang: LANG });
   if (test && r.ok) postJSON('/api/push/test', { endpoint: sub.endpoint }).catch(() => {});
   return r.ok;
 }
@@ -79,7 +95,7 @@ async function pushEnable() {
   let perm = Notification.permission;
   if (perm === 'default') perm = await Notification.requestPermission();
   if (perm !== 'granted') { toast(t('Los avisos están bloqueados: actívalos en los ajustes del navegador para esta web.')); return false; }
-  try { await pushSub(true); setPushOn(true); if (!(await pushSync(true))) throw new Error('sync'); trackEvent('push'); toast(FAVS.size ? t('Avisos activados: te avisaremos cuando tus favoritos terminen un partido o suban de rango') : t('Avisos activados. Añade jugadores a favoritos con la estrella para recibir sus avisos.')); return true; }
+  try { await pushSub(true); setPushOn(true); if (!(await pushSync(true))) throw new Error('sync'); trackEvent('push'); toast(FAVS.size ? t('Avisos activados: te avisaremos cuando tus favoritos terminen un partido o suban de rango') : WISH.length ? t('Avisos activados: te avisaremos cuando algo de tu lista de deseos vuelva a la tienda') : t('Avisos activados. Añade jugadores a favoritos con la estrella para recibir sus avisos.')); return true; }
   catch { setPushOn(false); toast(t('No se pudieron activar los avisos. Inténtalo otra vez.')); return false; }
 }
 async function pushDisable() {
@@ -136,6 +152,21 @@ async function loadP(pid) {
   return P;
 }
 const loadSearch = () => remember('s:' + fileVer('search'), () => getJSON('data/search.json.gz', fileVer('search')));
+// API oficial de Slapshot (crawler/official.js): solo existen si el robot los publica (con la clave de producción)
+const hasFile = (k) => !!(S.index && S.index.files && S.index.files[k]);
+const loadShop = () => (hasFile('shop') ? remember('shop:' + fileVer('shop'), () => getJSON('data/shop.json', fileVer('shop'))) : Promise.reject(notFoundErr()));
+const loadCosmetics = () => (hasFile('cosmetics') ? remember('cos:' + fileVer('cosmetics'), () => getJSON('data/cosmetics.json.gz', fileVer('cosmetics'))) : Promise.resolve(null));
+const loadLooks = () => (hasFile('looks') ? remember('looks:' + fileVer('looks'), () => getJSON('data/looks.json.gz', fileVer('looks'))) : Promise.resolve(null));
+const loadOfficial = () => import('./official.js');
+// cola en directo (cloudflare/queue.js): se pide como mucho una vez por minuto
+let queueAt = 0, queueP = null;
+function loadQueue() {
+  if (!queueP || Date.now() - queueAt > 60_000) { queueAt = Date.now(); queueP = fetch(apiBase() + '/api/queue').then((r) => (r.ok ? r.json() : null)).catch(() => null); }
+  return queueP;
+}
+const DF_WDTIME = new Intl.DateTimeFormat(LOC, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const offX = () => ({ t, esc, ICON, LANG, LOC, int, dec, pl, ago, fold, avatar, rank, toast, openSheet, skeletonList, errorBox, trackEvent, DF_TIME, DF_DM, DF_WDTIME,
+  loadShop, loadCosmetics, loadLooks, isWish, toggleWish, wishList: () => [...WISH], pushOn: () => pushOn, pushBtn, hasShop: () => hasFile('shop') });
 const loadTable = (w) => remember('t:' + w + fileVer('p' + w), () => getJSON(`data/players-${w}.json.gz`, fileVer('p' + w))
   .then((j) => j.rows.map((r) => ({ id: r[0], n: r[1], rk: r[2], mmr: r[3], a: C.aggObj(r.slice(4)) }))));
 const loadRankings = () => remember('rk:' + fileVer('rankings'), () => getJSON('data/rankings.json', fileVer('rankings')));
@@ -280,6 +311,7 @@ const ICON = {
   vs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11M4 7l3-3M4 7l3 3M20 17H9M20 17l-3-3M20 17l-3 3"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5"/><path d="m7.5 8 4.5-4.5L16.5 8"/><path d="M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5H11L10 21.5l8.5-11H12Z"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.1 11.6a1.6 1.6 0 0 1-1.6 1.4H7.7a1.6 1.6 0 0 1-1.6-1.4Z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>',
 };
 
@@ -289,7 +321,7 @@ const APP = $('#app');
 // Menú de arriba: pocas entradas. Récords y «En racha» van como pestañas dentro de Rankings; Premios tiene la suya
 // (resumen del día, y equipo de la semana y jugador del mes), que en el móvil va dentro de Rankings; «Cómo puntuamos»
 // y Novedades, dentro de Info. Los minijuegos, en el móvil, desde los accesos de la portada.
-const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['eusl', 'Ligas', 'eurocups'], ['novedades', 'Info', 'notas,legal']];
+const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['tienda', 'Tienda'], ['eusl', 'Ligas', 'eurocups'], ['novedades', 'Info', 'notas,legal']];
 // Novedades: punto en el menú y aviso en la portada hasta que se vean (news.js)
 const NEWS_KEY = 'slapscore-news';
 const newsUnseen = () => { try { return (localStorage.getItem(NEWS_KEY) || '') < NEWS_DATE; } catch { return false; } };
@@ -311,7 +343,7 @@ APP.innerHTML = `
     </div>
   </div>
   <nav class="wrap nav" aria-label="${esc(t('Secciones'))}">
-    ${NAV.map(([k, l, also]) => `<a href="#${k}" data-nav="${k}"${also ? ` data-also="${also}"` : ''}>${esc(t(l))}${k === 'novedades' ? newsDot() : ''}</a>`).join('')}
+    ${NAV.map(([k, l, also]) => `<a href="#${k}" data-nav="${k}"${also ? ` data-also="${also}"` : ''}${k === 'tienda' ? ' hidden' : ''}>${esc(t(l))}${k === 'novedades' ? newsDot() : ''}</a>`).join('')}
   </nav>
 </header>
 <div class="pbar" id="pbar" aria-hidden="true"></div>
@@ -565,6 +597,7 @@ function route() {
   if (h === 'eurocups') return { view: 'eurocups' };
   if (h === 'novedades' || h === 'news' || h === 'whatsnew') return { view: 'novedades' };
   if (h === 'racha') return { view: 'racha' };
+  if (h === 'tienda' || h === 'shop') return { view: 'tienda' };
   // panel de administrador: #admin solo existe con la sesión iniciada (si no, es una dirección cualquiera);
   // para entrar desde otro navegador hay una dirección que no se enlaza en ningún sitio
   if (h === 'admin') return { view: isAdmin() ? 'admin' : 'matches' };
@@ -572,10 +605,10 @@ function route() {
   return { view: ['jugadores', 'rankings', 'notas', 'eusl', 'legal'].includes(h) ? h : 'matches' };
 }
 function setNav(view) {
-  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', eurocups: 'eurocups', notas: 'notas', novedades: 'novedades' };
+  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', eurocups: 'eurocups', notas: 'notas', novedades: 'novedades', tienda: 'tienda' };
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad' }[view];
+  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad', tienda: 'Tienda' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore · Slapshot: Rebound stats';
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
@@ -609,6 +642,7 @@ function prefetch(r) {
   if (r.view === 'records') return loadRecords();
   if (r.view === 'eusl') return loadEusl();
   if (r.view === 'eurocups') return loadEc().catch(() => null);
+  if (r.view === 'tienda') return hasFile('shop') ? Promise.all([loadShop(), loadCosmetics(), loadOfficial()]).catch(() => null) : null;
   if (r.view === 'matches') { const d = pickDay(r.day); return d ? Promise.all([loadMeta(d).then((m) => firstChunks(d, m)), loadTop(), loadAwards().catch(() => null)]) : null; }
   return null;
 }
@@ -674,6 +708,7 @@ function render(r, tok) {
   if (r.view === 'racha') return viewHot(tok);
   if (r.view === 'eusl') return viewEusl(tok);
   if (r.view === 'eurocups') return viewEuroCups(tok);
+  if (r.view === 'tienda') return viewShop(tok);
   if (r.view === 'notas') return viewMethod();
   if (r.view === 'novedades') return viewNews();
   if (r.view === 'legal') return viewLegal(tok);
@@ -822,6 +857,7 @@ async function viewMatches(dayArg, tok) {
       </div>
       <div id="m-chips" class="only-mobile"></div>
       <div id="m-live" class="only-mobile"></div>
+      <div id="m-queue" class="only-mobile"></div>
       <div id="m-me" class="only-mobile"></div>
       <div id="m-favs" class="only-mobile"></div>
       <div id="m-lead" class="only-mobile"></div>
@@ -1059,7 +1095,8 @@ function drawHomeChips() {
   const a = homeDaily ? `<a class="hc" href="#resumen">${ICON.star}<span>${esc(t('Resumen del día'))}</span></a>` : '';
   const b = homeSups.length ? `<button type="button" class="hc" data-sup-open><span class="sup" aria-hidden="true">♥</span><span>${esc(t('Supporters'))}</span><i>${int(homeSups.length)}</i></button>` : '';
   const g = `<a class="hc" href="#juegos">${ICON.games}<span>${esc(t('Minijuegos'))}</span></a>`;
-  el.innerHTML = `<div class="home-chips">${a}${g}${b}</div>`;
+  const sh = hasFile('shop') ? `<a class="hc" href="#tienda">${ICON.bag}<span>${esc(t('Tienda'))}</span></a>` : '';
+  el.innerHTML = `<div class="home-chips">${a}${sh}${g}${b}</div>`;
 }
 function supportersSheet() {
   if (!homeSups.length) return;
@@ -1315,7 +1352,7 @@ function pageKey(r) {
     case 'match': return 'partido';
     case 'compare': return 'cmp';
     case 'jugadores': return 'tabla';
-    case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'eurocups': case 'notas': case 'legal': case 'novedades': return r.view;
+    case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'eurocups': case 'notas': case 'legal': case 'novedades': case 'tienda': return r.view;
     case 'admin': return null;
     default: return r.day && r.day !== today() ? 'dia' : 'home';
   }
@@ -1472,7 +1509,7 @@ function drawRight(st, top) {
   const el = $('#m-right'); if (!el) return;
   if (!S.awards) loadAwards().then(() => { const slot = $('#tw-slot'); if (slot && live(st.tok)) slot.innerHTML = teamWeekCard(top); }).catch(() => {});
   const { meta, day } = st;
-  let html = liveCard(day, 'hide-mobile') + `<div class="card in hide-mobile" id="me-card"></div><div class="card in hide-mobile" id="fav-card"></div>` + leadersCard(meta, day, 'hide-mobile');
+  let html = liveCard(day, 'hide-mobile') + `<div id="q-slot" class="hide-mobile"></div><div class="card in hide-mobile" id="me-card"></div><div class="card in hide-mobile" id="fav-card"></div>` + leadersCard(meta, day, 'hide-mobile');
   const ml = $('#m-live'); if (ml) ml.innerHTML = liveStrip(day);
   const best = meta.best && !S.hidden.has(meta.best.i) ? meta.best : null;
   if (best && best.p[best.v]) {
@@ -1495,9 +1532,19 @@ function drawRight(st, top) {
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${rank(p.rk, 26)}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span>${esc(p.n)}${supMark(p.id)}</span><span class="sub">${esc(p.rank || '')}</span></span><span class="v">${int(p.mmr)}</span></a>`).join('')}</div></div>`;
   if (top && top.active && top.active.length) html += `<div class="card in"><div class="card-h"><h3>${esc(t('Más activos'))}</h3><small>${esc(t('7 días'))}</small></div><div style="padding-bottom:8px">${top.active.slice(0, 5).map((p, i) =>
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${esc(p.n)}${supMark(p.id)}</span>${rank(p.rk, 20)}</span><span class="sub">${esc(pl(p.gp, 'partido', 'partidos'))}</span></span>${badge(p.avg)}</a>`).join('')}</div></div>`;
-  html += `<div class="card in links"><a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>${esc(t('Ligas'))}</b><small>${esc(t('EUSL y torneos de EURO Cups'))}</small></span>${ICON.right}</a></div>`;
+  html += `<div class="card in links">${hasFile('shop') ? `<a href="#tienda">${ICON.bag}<span><b>${esc(t('Tienda'))}</b><small>${esc(t('La tienda del juego de hoy y tu lista de deseos'))}</small></span>${ICON.right}</a>` : ''}<a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>${esc(t('Ligas'))}</b><small>${esc(t('EUSL y torneos de EURO Cups'))}</small></span>${ICON.right}</a></div>`;
   el.innerHTML = html;
-  fillSupporters(st.tok); fillDaily(st.tok);
+  fillSupporters(st.tok); fillDaily(st.tok); fillQueue(st);
+}
+// Cola en directo (API oficial de Slapshot): solo hoy y si hay datos de producción
+function fillQueue(st) {
+  if (st.day !== today()) return;
+  loadQueue().then(async (Q) => {
+    if (!Q || Q.env !== 'api' || !Q.now || !live(st.tok)) return;
+    const M = await loadOfficial(); if (!live(st.tok)) return;
+    const a = $('#q-slot'); if (a) a.innerHTML = M.queueCard(Q, offX());
+    const b = $('#m-queue'); if (b) b.innerHTML = M.queueCard(Q, offX(), 'q-mini');
+  }).catch(() => {});
 }
 
 // =====================================================================
@@ -2222,8 +2269,8 @@ function streakPill(cs) {
 }
 async function viewPlayer(pid, tok) {
   MAIN.innerHTML = `<div class="card"><div class="ph"><div class="sk" style="width:76px;height:76px;border-radius:50%"></div><div><div class="sk" style="height:26px;width:220px"></div><div class="sk" style="height:12px;width:260px;margin-top:10px"></div></div></div></div><div style="height:16px"></div>${skeletonList(5)}`;
-  let P, AT;
-  try { [P, AT] = await Promise.all([loadP(pid), loadAttr().catch(() => null), loadAwards().catch(() => null)]); }
+  let P, AT, LK;
+  try { [P, AT, , LK] = await Promise.all([loadP(pid), loadAttr().catch(() => null), loadAwards().catch(() => null), loadLooks().catch(() => null)]); }
   catch (e) {
     if (!live(tok)) return;
     if (e.status === 404) {
@@ -2235,6 +2282,9 @@ async function viewPlayer(pid, tok) {
     return errorBox(e);
   }
   if (!live(tok)) return;
+  // traje y título en el juego (API oficial de Slapshot), si es de los que se consultan
+  const look = (LK && LK.p && LK.p[String(P.id)]) || null;
+  P._look = look;
   PV.hist = 'all'; PV.histN = 15;
   document.title = `${P.n} · Slapshot: Rebound stats · SlapScore`;
   const allGames = P._g.filter((g) => !S.hidden.has(g.i));
@@ -2260,7 +2310,7 @@ async function viewPlayer(pid, tok) {
     <section class="card in">
       <div class="ph">${avatar(P.n, P.id, 'lg')}<div style="min-width:0"><h1>${esc(P.n)} ${rank(meta.rk, 30)}${S.sup && S.sup.has(String(P.id)) ? `<span class="pill sup-pill" title="${esc(t('Apoya SlapScore'))}">♥ Supporter</span>` : ''}${((aw) => aw ? `${aw.months.length ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Jugador del mes'))} · ${esc(awMonth(aw.months[0]))}</a>` : ''}${aw.weeks ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Equipo de la semana'))}${aw.weeks > 1 ? ' ×' + aw.weeks : ''}</a>` : ''}` : '')(awardsOf(String(P.id)))}${favBtn(P.id, P.n)}${pushOk() || isIOS() ? `<button type="button" class="fav-btn bell-btn" data-pbell="${esc(P.id)}" data-n="${esc(P.n)}" aria-pressed="${pushOn && isFav(P.id)}" aria-label="${esc(t('Avisarme de sus partidos'))}" title="${esc(t('Avisarme de sus partidos'))}">${ICON.bell}</button>` : ''}</h1>
         <div class="meta"><span>ID ${esc(P.id)}</span>${allGames[0] ? `<span>${esc(t('Último partido {x}', { x: ago(allGames[0].t) }))}</span>` : ''}<a href="https://slapshot.gg/players/${encodeURIComponent(P.id)}" target="_blank" rel="noopener">slapshot.gg ${ICON.ext}</a></div>
-        <div class="ph-tags">${streakPill(cs)}${feat ? `<span class="pill">${ICON.bolt}${esc(t('Destacado'))}</span>` : ''}${bs >= 3 ? `<span class="pill">${esc(t('Mejor racha: {n} victorias', { n: bs }))}</span>` : ''}${onlyCus ? `<span class="pill cu-pill">${esc(t('Solo juega custom'))}</span>` : ''}</div></div>
+        <div class="ph-tags">${gtPill(look)}${streakPill(cs)}${feat ? `<span class="pill">${ICON.bolt}${esc(t('Destacado'))}</span>` : ''}${bs >= 3 ? `<span class="pill">${esc(t('Mejor racha: {n} victorias', { n: bs }))}</span>` : ''}${onlyCus ? `<span class="pill cu-pill">${esc(t('Solo juega custom'))}</span>` : ''}</div></div>
         <div class="ph-side"><div class="avg">${badge(avgR, 'xl')}<span class="avg-l">${esc(t('Nota media'))}<small class="avg-m${cus ? ' cu' : ''}">${esc(t(cus ? 'en custom' : 'en públicas'))}</small>${adjLabel(P.id) ? `<small class="avg-adj">${esc(adjLabel(P.id))}</small>` : ''}</span></div>${cardMini(card)}</div></div>
       <div class="ph-acts"><button class="btn sm me-tg" type="button" id="p-me" aria-pressed="${isMe(P.id)}" title="${esc(isMe(P.id) ? t('Pulsa si ya no es tu perfil') : t('Marca este perfil como el tuyo'))}">${ICON.user}${esc(isMe(P.id) ? t('Tu perfil') : t('Soy yo'))}</button><a class="btn sm" href="#cmp-${esc(P.id)}">${ICON.vs}${esc(t('Comparar'))}</a><button class="btn sm" type="button" id="p-shimg">${ICON.share}${esc(t('Compartir imagen'))}</button><button class="btn sm" type="button" data-share>${esc(t('Copiar enlace'))}</button>${floatOk() ? `<button class="btn sm" type="button" id="p-float">${ICON.float}${esc(t('Ventana flotante'))}</button>` : ''}<button class="btn sm" type="button" id="p-obs">${ICON.obs}${esc(t('Overlay para OBS'))}</button>${isAdmin() ? `<button class="btn sm" type="button" id="p-follow">${seed ? 'Dejar de seguir (admin)' : 'Seguir (admin)'}</button>` : ''}</div>
       ${supportUrl() && !(S.sup && S.sup.has(String(P.id))) ? `<button type="button" class="ph-prio" data-kofi-how><span class="sp-ic">${ICON.bolt}</span><span class="t"><b>${esc(t('¿Es tu perfil?'))}</b> ${esc(t('Apoya SlapScore en Ko-fi con lo que quieras y tus partidos se cargarán antes.'))}</span>${ICON.right}</button>` : ''}
@@ -2282,6 +2332,7 @@ async function viewPlayer(pid, tok) {
       <div class="col">
         <div class="card in"><div class="card-h"><h3>${esc(t('Estadísticas'))}</h3><div class="seg" role="group" aria-label="${esc(t('Modo'))}"><button type="button" data-sm="pg" aria-pressed="${PV.statMode === 'pg'}">${esc(t('Por partido'))}</button><button type="button" data-sm="tot" aria-pressed="${PV.statMode === 'tot'}">${esc(t('Totales'))}</button></div></div>
           <div id="pstats"></div></div>
+        ${look && look.o ? '<div id="p-look"></div>' : ''}
         ${achCard(P)}
         ${bestGamesCard(P, games)}
         ${matesCard(P, games)}
@@ -2296,6 +2347,7 @@ async function viewPlayer(pid, tok) {
   $$('[data-hf]', MAIN).forEach((b) => b.addEventListener('click', () => { PV.hist = b.getAttribute('data-hf'); PV.histN = 15; $$('[data-hf]', MAIN).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); drawHist(P, games, a); }));
   const sh = $('[data-share]', MAIN); if (sh) sh.addEventListener('click', () => copyText(pageUrl('#j-' + P.id), sh));
   const fb = $('#p-follow'); if (fb) fb.addEventListener('click', () => adminFollow(P.id, !seed, fb));
+  if (look && look.o) Promise.all([loadOfficial(), loadCosmetics().catch(() => null)]).then(([M, cat]) => { const el = $('#p-look'); if (el && live(tok)) el.outerHTML = M.lookCard(look, cat, offX()); }).catch(() => {});
   $('#p-obs').addEventListener('click', () => obsSheet(P, mode));
   $('#p-me').addEventListener('click', () => {
     if (isMe(P.id)) { setMe(null); toast(t('Ya no es tu perfil.')); } else { setMe(P.id, P.n); trackEvent('me'); toast(t('Listo: {n} es tu perfil. Lo tienes siempre en el botón de arriba.', { n: P.n }), 5000); }
@@ -2324,13 +2376,15 @@ const CARD_TIER = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Le
 const CARD_ROLE = { atk: 'Sniper', cre: 'Playmaker', def: 'Defender', ctl: 'Puck carrier', fo: 'Faceoff ace', all: 'All-rounder' };
 const CARD_ATTR = { atk: 'Attack', cre: 'Creation', def: 'Defence', ctl: 'Control', fo: 'Faceoffs' };
 const EN1 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), EN2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// título del juego (API oficial de Slapshot): una etiqueta con su color
+const gtPill = (e) => (e && e.t ? `<span class="pill gt-pill" style="--tc:${esc(/^#[0-9a-f]{6}$/i.test(e.t[1] || '') ? e.t[1] : 'var(--fg-2)')}" title="${esc(t('Título en el juego'))}">${esc(e.t[0])}</span>` : '');
 function cardData(P, attr) {
   const k = C.cardOf(attr); if (!k) return null;
   const a = P._a, meta = P.meta || {}, gp = a.gp || 1, rk = meta.rk || null, pc = (x) => Math.round(x * 100) + '%';
   return { n: P.n, id: P.id, ovr: k.ovr, tier: k.tier, tierL: CARD_TIER[k.tier], role: CARD_ROLE[k.role], attr: C.ATTRS.map(([key]) => [CARD_ATTR[key], attr[key]]),
     rk, rankName: rk ? meta.rank || (C.parseRank(rk) || {}).name || '' : '', mmr: rk && meta.mmr != null ? Math.round(meta.mmr) : null,
     rows: [['Avg rating', EN1.format(Math.round((a.rs / gp) * 10) / 10)], ['Win rate', pc(a.w / gp)], ['Goals / game', EN2.format(a.g / gp)], ['Assists / game', EN2.format(a.as / gp)], ['Saves / game', EN2.format(a.sv / gp)], ['MVP rate', pc(a.mvp / gp)]],
-    ed: `Series 1 · ${new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date())}` };
+    ed: `Series 1 · ${new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date())}`, title: (P._look && P._look.t && P._look.t[0]) || '' };
 }
 // En la cabecera del perfil, la carta en pequeño (junto a la nota media); al pulsarla se abre entera en una hoja.
 // Sin 5 partidas públicas no hay carta y no sale nada.
@@ -2963,6 +3017,23 @@ async function viewGames(tok) {
     if (live(tok)) await M.mount(MAIN, { ...ctx(), t, esc, ICON, LANG, fmtR, rcls, pct, pl, fold, matchHref, awRange, DF_DM, DF_LONGDAY, dayDate, today, skeletonList, errorBox, copyText, trackEvent, loadAwards, loadTable }, () => live(tok));
   } catch (e) { if (live(tok)) errorBox(e); }
 }
+
+// =====================================================================
+// TIENDA (API oficial de Slapshot): official.js
+// =====================================================================
+async function viewShop(tok) {
+  if (!hasFile('shop')) { notFound(t('La tienda todavía no está disponible.'), `<p>${esc(t('Saldrá aquí en cuanto tengamos acceso al API oficial de Slapshot: Rebound.'))}</p>`); return; }
+  MAIN.innerHTML = skeletonList(6);
+  try {
+    const M = await loadOfficial();
+    if (live(tok)) await M.mount(MAIN, offX(), () => live(tok));
+  } catch (e) { if (live(tok)) errorBox(e); }
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-queue-best]')) return;
+  e.preventDefault();
+  Promise.all([loadOfficial(), loadQueue()]).then(([M, Q]) => M.queueSheet(Q, offX())).catch(() => {});
+});
 
 // Premios de un jugador (para su perfil): veces en el equipo de la semana y meses como jugador del mes
 function awardsOf(pid) {

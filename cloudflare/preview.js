@@ -34,6 +34,7 @@ const PAGE_META = {
   racha: ['On fire', 'Who is climbing this week in Slapshot: Rebound: biggest MMR gains, most improved ratings and win streaks.'],
   premios: ['Awards', 'Slapshot: Rebound team of the week and player of the month, by average rating.'],
   juegos: ['Minigames', 'Daily Slapshot: Rebound minigames with real data: guess the rating, higher or lower, and the team of the week pick.'],
+  tienda: ['Item shop', "Today's Slapshot: Rebound item shop, every item it has had and what the best players wear, with wishlist notifications."],
   resumen: ['Daily recap', "Yesterday's Slapshot: Rebound player of the day, match of the day and post magnets, from every public match."],
   eurocups: ['EURO Cups', 'EURO Cups Slapshot: Rebound tournaments and every match with SlapScore ratings.'],
   eusl: ['EUSL', 'European Slapshot League standings, results and top scorers.'],

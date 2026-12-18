@@ -6,8 +6,8 @@
 //   · Aspecto de los jugadores destacados, de la liga EUSL y de los rankings: traje (lo que llevan puesto) y título, en
 //     data/looks.json.gz. Unos pocos por pasada (OFFICIAL_LOOKS, 4 por defecto: 8 peticiones) y cada uno, como mucho,
 //     cada 3 días. Con esto sale «Lo que llevan los pros» (lo más usado por ranura).
-// El API de staging (SLAPSHOT_API_ENV = staging) tiene la tienda pero no los jugadores reales: con él no se publica nada
-// salvo la tienda si la variable SHOP_FROM_STAGING = on (cuando se ha comprobado que coincide con la del juego).
+// El API de staging (SLAPSHOT_API_ENV = staging) solo tiene datos de prueba (18 dic 2026: ni su tienda coincide con la
+// del juego): con él se prueba que todo funciona, pero no se publica nada. Se publica con la clave de producción (api).
 // El API y el Worker (cola en directo, cloudflare/queue.js) comparten el límite de la clave: 10 peticiones cada 30 s.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,12 +19,14 @@ const DATA = process.env.DATA_DIR || 'data';
 const NOW = Number(process.env.NOW) || Date.now();
 const ENV = process.env.SLAPSHOT_API_ENV === 'api' ? 'api' : 'staging';
 const REAL = ENV === 'api';
-const PUBLISH_SHOP = REAL || process.env.SHOP_FROM_STAGING === 'on';
+const PUBLISH_SHOP = REAL;
 const MAX_LOOKS = Math.max(0, Math.min(10, Number(process.env.OFFICIAL_LOOKS ?? 4) || 0));
 const LOOK_TTL = 3 * 86400_000, LOOK_KEEP = 30 * 86400_000;
 const SHOP_EVERY = 3 * 3600_000;
 const SITE = 'https://slapscore.app';
 const STATE_FILE = path.join(DATA, '_int', 'official.json');
+// con staging, la tienda se guarda aparte (data/_int no se publica en la web)
+const OUT = REAL ? DATA : path.join(DATA, '_int', 'staging');
 const out = new Writer();
 const log = (s) => console.log(s);
 
@@ -54,7 +56,7 @@ function shopItem(x) {
   };
 }
 async function doShop() {
-  const shopFile = path.join(DATA, 'shop.json');
+  const shopFile = path.join(OUT, 'shop.json');
   const prev = await readJSON(shopFile, null);
   const due = !prev || prev.env !== ENV || NOW - (state.shopAt || 0) > SHOP_EVERY || NOW >= Date.parse(prev.next || 0) + 30_000;
   if (!due) { log(`Tienda: al día (rota ${prev.next})`); files.shop = (await out.json(shopFile, prev)).v; return prev; }
@@ -75,7 +77,7 @@ async function doShop() {
 
 // Catálogo: cada objeto que ha salido en la tienda, con las fechas en que salió (día de inicio y sección, lo último primero)
 async function doCatalog(shop) {
-  const file = path.join(DATA, 'cosmetics.json.gz');
+  const file = path.join(OUT, 'cosmetics.json.gz');
   const cat = await readJSON(file, { items: {} });
   if (cat.env && cat.env !== ENV) cat.items = {};
   let changed = false;
@@ -170,6 +172,10 @@ async function doLooks() {
     L.p[pid] = { at: NOW, ...(outfit ? { o: outfit } : {}), ...(title ? { t: title } : {}) };
     n++;
   }
+  // nombre y rango de cada uno (del buscador de la web), para enseñarlos sin cargar sus perfiles
+  const search = await readJSON(path.join(DATA, 'search.json.gz'), []);
+  const byId = new Map(); for (const r of Array.isArray(search) ? search : []) if (L.p[r[0]]) byId.set(String(r[0]), r);
+  for (const [pid, x] of Object.entries(L.p)) { const r = byId.get(pid); if (r) { x.n = String(r[1]).slice(0, 40); if (r[2]) x.rk = r[2]; else delete x.rk; } }
   // lo más usado por ranura entre los jugadores con traje (sin lo de serie)
   const withO = Object.values(L.p).filter((x) => x.o);
   const pros = {};
@@ -193,7 +199,7 @@ try { shop = await doShop(); if (shop) await doCatalog(shop); } catch (e) { log(
 try { await shopEvents(shop); } catch (e) { log('Avisos de la tienda: error ' + e.message); }
 try { await shopDiscord(shop); } catch (e) { log('Discord #shop: error ' + e.message); }
 if (REAL && MAX_LOOKS) { try { await doLooks(); } catch (e) { log('Aspecto: error ' + e.message); } }
-// versiones para la web: solo lo que se publica (con staging, nada salvo la tienda si SHOP_FROM_STAGING = on)
+// versiones para la web: solo lo que se publica (con staging, nada)
 if (idx) {
   const f = { ...(idx.files || {}) };
   for (const [k, on] of [['shop', PUBLISH_SHOP], ['cosmetics', PUBLISH_SHOP], ['looks', REAL]]) {

@@ -11,6 +11,7 @@ export const PAGES = {
   racha: { en: 'on-fire', es: 'en-racha', fr: 'en-forme', de: 'in-form', pt: 'em-alta', tr: 'formda', pl: 'na-fali' },
   premios: { en: 'awards', es: 'premios', fr: 'recompenses', de: 'auszeichnungen', pt: 'premios', tr: 'oduller', pl: 'nagrody' },
   juegos: { en: 'games', es: 'minijuegos', fr: 'mini-jeux', de: 'minispiele', pt: 'minijogos', tr: 'oyunlar', pl: 'minigry' },
+  tienda: { en: 'shop', es: 'tienda', fr: 'boutique', de: 'shop', pt: 'loja', tr: 'magaza', pl: 'sklep' },
   resumen: { en: 'daily', es: 'resumen-diario', fr: 'recap-du-jour', de: 'tagesrueckblick', pt: 'resumo-do-dia', tr: 'gunluk-ozet', pl: 'podsumowanie-dnia' },
   eusl: { en: 'eusl', es: 'eusl', fr: 'eusl', de: 'eusl', pt: 'eusl', tr: 'eusl', pl: 'eusl' },
   eurocups: { en: 'euro-cups', es: 'euro-cups', fr: 'euro-cups', de: 'euro-cups', pt: 'euro-cups', tr: 'euro-cups', pl: 'euro-cups' },
