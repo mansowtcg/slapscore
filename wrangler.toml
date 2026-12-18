@@ -21,8 +21,7 @@ name = "MAIL"
 crons = ["7,37 * * * *", "*/3 * * * *"]
 
 # Durable Objects con SQLite (incluidos en el plan gratuito):
-# Stats: estadísticas de visitas. Push: avisos en el móvil (suscripciones, claves VAPID y avisos ya enviados).
-# Queue: la cola de partidas en directo del API oficial de Slapshot (recuentos cada 3 minutos, 35 días)
+# Stats: estadísticas de visitas. Push: avisos en el móvil (suscripciones, claves VAPID y avisos ya enviados)
 [[durable_objects.bindings]]
 name = "STATS"
 class_name = "Stats"
@@ -30,10 +29,6 @@ class_name = "Stats"
 [[durable_objects.bindings]]
 name = "PUSH"
 class_name = "Push"
-
-[[durable_objects.bindings]]
-name = "QUEUE"
-class_name = "Queue"
 
 [[migrations]]
 tag = "v1"
@@ -46,3 +41,8 @@ new_sqlite_classes = ["Push"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Queue"]
+
+# la cola en directo pasó al robot (data/queue.json): así mirar la portada no gasta peticiones del Worker
+[[migrations]]
+tag = "v4"
+deleted_classes = ["Queue"]

@@ -158,12 +158,8 @@ const loadShop = () => (hasFile('shop') ? remember('shop:' + fileVer('shop'), ()
 const loadCosmetics = () => (hasFile('cosmetics') ? remember('cos:' + fileVer('cosmetics'), () => getJSON('data/cosmetics.json.gz', fileVer('cosmetics'))) : Promise.resolve(null));
 const loadLooks = () => (hasFile('looks') ? remember('looks:' + fileVer('looks'), () => getJSON('data/looks.json.gz', fileVer('looks'))) : Promise.resolve(null));
 const loadOfficial = () => import('./official.js');
-// cola en directo (cloudflare/queue.js): se pide como mucho una vez por minuto
-let queueAt = 0, queueP = null;
-function loadQueue() {
-  if (!queueP || Date.now() - queueAt > 60_000) { queueAt = Date.now(); queueP = fetch(apiBase() + '/api/queue').then((r) => (r.ok ? r.json() : null)).catch(() => null); }
-  return queueP;
-}
+// cola en directo: un archivo del robot (crawler/official.js), no el Worker, para no gastar peticiones de Cloudflare
+const loadQueue = () => (hasFile('queue') ? remember('queue:' + fileVer('queue'), () => getJSON('data/queue.json', fileVer('queue'))).catch(() => null) : Promise.resolve(null));
 const DF_WDTIME = new Intl.DateTimeFormat(LOC, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const offX = () => ({ t, esc, ICON, LANG, LOC, int, dec, pl, ago, fold, avatar, rank, toast, openSheet, skeletonList, errorBox, trackEvent, DF_TIME, DF_DM, DF_WDTIME,
   loadShop, loadCosmetics, loadLooks, isWish, toggleWish, wishList: () => [...WISH], pushOn: () => pushOn, pushBtn, hasShop: () => hasFile('shop') });

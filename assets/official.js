@@ -3,7 +3,7 @@
 //     algo de ella), el historial de todo lo que ha salido y «Lo que llevan los pros»;
 //   · en el perfil, el traje que lleva en el juego y su título;
 //   · en la portada, la cola de partidas en directo y a qué hora suele haber más gente.
-// Datos: data/shop.json, data/cosmetics.json.gz y data/looks.json.gz (crawler/official.js) y /api/queue (cloudflare/queue.js).
+// Datos: data/shop.json, data/cosmetics.json.gz, data/looks.json.gz y data/queue.json (todos de crawler/official.js).
 // Se carga solo cuando hace falta; app.js le pasa sus utilidades (X). Los textos van en español y se traducen con X.t().
 
 let X;
@@ -257,7 +257,7 @@ function spark(day) {
 }
 export function queueCard(Q, ctx, cls = '') {
   X = ctx;
-  if (!Q || Q.env !== 'api' || !Q.now) return '';
+  if (!Q || Q.env !== 'api' || !Q.now || Date.now() - Q.now.t > 20 * 60_000) return '';   // sin datos de los últimos 20 min, no sale
   const n = Q.now, regs = Object.entries(n.reg || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   return `<div class="card in q-card ${cls}"><div class="card-h"><h3><span class="dot pulse" style="color:var(--win)"></span> ${esc(t('Jugando ahora'))}</h3><small>${esc(X.ago(n.t))}</small></div>
     <div class="q-now"><div><b>${X.int(n.m)}</b><span>${esc(t('en partido'))}</span></div><div><b>${X.int(n.q)}</b><span>${esc(t('buscando partida'))}</span></div></div>

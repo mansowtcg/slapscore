@@ -8,7 +8,11 @@
 //     cada 3 días. Con esto sale «Lo que llevan los pros» (lo más usado por ranura).
 // El API de staging (SLAPSHOT_API_ENV = staging) solo tiene datos de prueba (18 dic 2026: ni su tienda coincide con la
 // del juego): con él se prueba que todo funciona, pero no se publica nada. Se publica con la clave de producción (api).
-// El API y el Worker (cola en directo, cloudflare/queue.js) comparten el límite de la clave: 10 peticiones cada 30 s.
+//   · Cola en directo: cuántos hay en partido y buscando partida (y en qué región), una vez por pasada (/matchmaking).
+//     data/queue.json: lo de ahora, la media hora a hora de las últimas 24 h y la de cada hora de la semana (28 días),
+//     a partir de las medias por hora que se guardan en data/_int/queue-hours.json (35 días). Solo recuentos: ni nombres
+//     ni IDs. Va en un archivo y no en el Worker para que mirar la portada no gaste peticiones del plan de Cloudflare.
+// Límite de la clave: 10 peticiones cada 30 s (el robot va a una cada 3,2 s).
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { client } from './slapapi.js';
@@ -192,17 +196,53 @@ async function doLooks() {
   log(`Aspecto: ${n} jugadores consultados${denied ? ' (sin permiso con esta clave)' : ''} · ${withO.length} con traje · ${due.length - n} pendientes`);
 }
 
+// ---------- cola en directo ----------
+const REGIONS = ['eu-west', 'na-east', 'na-central', 'na-west', 'oce-east'];
+const cnt = (x) => { const n = Math.round(Number(x)); return Number.isFinite(n) && n >= 0 && n < 1e6 ? n : 0; };
+async function doQueue() {
+  const r = await api.matchmaking();
+  if (!r.ok || !r.data || typeof r.data !== 'object' || !r.data.playlists) { log(`Cola: respuesta ${r.status}`); return; }
+  const reg = {};
+  for (const e of Array.isArray(r.data.entities) ? r.data.entities.slice(0, 2000) : []) {
+    const n = Array.isArray(e && e.players) ? e.players.length : 1;
+    for (const x of Array.isArray(e && e.regions) ? e.regions : []) { const k = String((x && x.key) || x); if (REGIONS.includes(k)) reg[k] = (reg[k] || 0) + n; }
+  }
+  const q = cnt(r.data.playlists.in_queue), m = cnt(r.data.playlists.in_match);
+  // medias por hora (UTC): { "hora en ms": [suma de jugadores, muestras] }, 35 días
+  const hfile = path.join(DATA, '_int', 'queue-hours.json');
+  const H = await readJSON(hfile, { env: ENV, h: {} });
+  if (H.env !== ENV) { H.env = ENV; H.h = {}; }
+  const hour = Math.floor(NOW / 3600_000) * 3600_000;
+  const b = H.h[hour] || (H.h[hour] = [0, 0]); b[0] += q + m; b[1]++;
+  for (const k of Object.keys(H.h)) if (Number(k) < NOW - 35 * 86400_000) delete H.h[k];
+  await fs.mkdir(path.dirname(hfile), { recursive: true });
+  await fs.writeFile(hfile, JSON.stringify(H));
+  const heatS = Array.from({ length: 7 }, () => new Array(24).fill(0)), heatN = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  const days = new Set(), day = [];
+  for (const [k, [sum, n]] of Object.entries(H.h)) {
+    const t = Number(k); if (!n) continue;
+    if (t >= NOW - 28 * 86400_000) { const d = new Date(t); heatS[d.getUTCDay()][d.getUTCHours()] += sum / n; heatN[d.getUTCDay()][d.getUTCHours()]++; days.add(Math.floor(t / 86400_000)); }
+    if (t >= NOW - 24 * 3600_000) day.push([t, Math.round((sum / n) * 10) / 10]);
+  }
+  day.sort((a, c) => a[0] - c[0]);
+  const heat = heatS.map((row, wd) => row.map((v, h) => (heatN[wd][h] ? Math.round((v / heatN[wd][h]) * 10) / 10 : null)));
+  const doc = { updated: new Date(NOW).toISOString(), env: ENV, now: { t: NOW, q, m, reg }, days: days.size, heat, day };
+  files.queue = (await out.json(path.join(OUT, 'queue.json'), doc)).v;
+  log(`Cola: ${m} en partido · ${q} buscando partida${Object.keys(reg).length ? ' (' + Object.entries(reg).map(([k, v]) => `${k} ${v}`).join(', ') + ')' : ''}`);
+}
+
 // ---------- pasada ----------
 log(`API oficial de Slapshot · entorno: ${ENV}${PUBLISH_SHOP ? '' : ' (sin publicar: datos de prueba)'}`);
 let shop = null;
 try { shop = await doShop(); if (shop) await doCatalog(shop); } catch (e) { log('Tienda: error ' + e.message); }
 try { await shopEvents(shop); } catch (e) { log('Avisos de la tienda: error ' + e.message); }
 try { await shopDiscord(shop); } catch (e) { log('Discord #shop: error ' + e.message); }
+try { await doQueue(); } catch (e) { log('Cola: error ' + e.message); }
 if (REAL && MAX_LOOKS) { try { await doLooks(); } catch (e) { log('Aspecto: error ' + e.message); } }
 // versiones para la web: solo lo que se publica (con staging, nada)
 if (idx) {
   const f = { ...(idx.files || {}) };
-  for (const [k, on] of [['shop', PUBLISH_SHOP], ['cosmetics', PUBLISH_SHOP], ['looks', REAL]]) {
+  for (const [k, on] of [['shop', PUBLISH_SHOP], ['cosmetics', PUBLISH_SHOP], ['looks', REAL], ['queue', REAL]]) {
     if (on && files[k]) f[k] = files[k]; else if (!on) delete f[k];
   }
   if (JSON.stringify(f) !== JSON.stringify(idx.files || {})) { idx.files = f; await fs.writeFile(idxFile, JSON.stringify(idx)); }
