@@ -43,7 +43,10 @@ export function client({ key = process.env.SLAPSHOT_API_KEY, env = process.env.S
     title: (pid) => req('GET', `/players/${id(pid)}/title`),
     lastMatch: (pid) => req('GET', `/players/${id(pid)}/last_match`),
     rank: (pid) => req('GET', `/players/${id(pid)}/rank`),
-    matchmaking: () => req('GET', '/matchmaking'),
+    matchmaking: (regions) => req('GET', '/matchmaking' + (regions && regions.length ? `?regions=${regions.map(id).join(',')}` : '')),
     game: (gid) => req('GET', `/games/${id(gid)}`),
+    shop: () => req('GET', '/shop'),
+    lobby: (lid) => req('GET', `/lobbies/${id(lid)}`),
+    lobbyMatches: (lid) => req('GET', `/lobbies/${id(lid)}/matches`),
   };
 }
