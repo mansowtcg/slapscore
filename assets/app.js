@@ -1318,6 +1318,42 @@ document.addEventListener('click', (e) => {
     pickPlayer(t('¿Cuál es tu jugador?'), { id: '', sug: [] }, (pid) => { PV.openCard = true; navTo('#j-' + pid); });
   }
 });
+// ---------- felicitación de Navidad y Año Nuevo ----------
+// config/settings.json -> "greeting": { "id", "from", "until", "year" }. Entre esas fechas sale una vez en cada navegador,
+// haya entrado antes o no, y va delante de los demás avisos (que quedan para otra visita). Desde el 1 de enero de «year»
+// solo felicita el año. Al cerrarla, a quien llega por primera vez le sale el tutorial. Con ?navidad se vuelve a ver.
+const GREET_KEY = 'slapscore-greet';
+const greetForce = () => /[?&]navidad\b/.test(location.search);
+function greeting() {
+  const g = S.settings && S.settings.greeting; if (!g || typeof g !== 'object') return null;
+  const id = String(g.id || ''), y = parseInt(g.year, 10), now = Date.now();
+  if (!/^[\w-]{1,24}$/.test(id) || !(y > 2000 && y < 2100)) return null;
+  if (!greetForce() && !(Date.parse(g.from) <= now && now < Date.parse(g.until))) return null;
+  return { id, y, ny: new Date().getFullYear() >= y };
+}
+const greetDue = () => { const g = greeting(); if (!g || route().view === 'admin') return false; if (greetForce()) return true; if (isBot()) return false; try { return localStorage.getItem(GREET_KEY) !== g.id; } catch { return false; } };
+function greetSheet(g) {
+  const flakes = Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--s:${3 + (i * 7) % 5}px;--d:${5 + (i * 11) % 6}s;--w:-${(i * 13) % 11}s;--x:${((i * 17) % 40) - 20}px"></i>`).join('');
+  const light = (x, y, c, i) => `<circle class="xm-l" cx="${x}" cy="${y}" r="4" fill="${c}" style="animation-delay:-${i * 0.35}s"/>`;
+  const tree = (x, k) => `<g transform="translate(${x} 176) scale(${k})"><rect x="-7" y="-16" width="14" height="18" fill="#6B4226"/><path d="M0-128 34-78H-34Z" fill="#2FA36B"/><path d="M0-100 46-46H-46Z" fill="#26915D"/><path d="M0-70 58-12H-58Z" fill="#1E7F50"/><path d="m0-143 4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z" fill="#FFD34D"/>${[[-12, -88, '#FF5C6C'], [13, -84, '#FFD34D'], [-22, -56, '#5AC8FF'], [4, -60, '#FF5C6C'], [27, -54, '#FFD34D'], [-34, -22, '#FFD34D'], [-8, -28, '#FF5C6C'], [18, -22, '#5AC8FF'], [40, -20, '#FF5C6C']].map(([a, b, c], i) => light(a, b, c, i)).join('')}</g>`;
+  const art = `<svg viewBox="0 0 400 210" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 172Q100 154 200 170T400 164V210H0Z" fill="#DCEBFA"/>${tree(68, .9)}${tree(338, .8)}
+    <ellipse cx="204" cy="186" rx="66" ry="8" fill="#A9C4E0"/><path d="M146 150v20c0 13 26 22 58 22s58-9 58-22v-20Z" fill="#10141F"/><ellipse cx="204" cy="150" rx="58" ry="21" fill="#2B3350"/>
+    <circle cx="186" cy="172" r="4" fill="#fff"/><circle cx="222" cy="172" r="4" fill="#fff"/><path d="M194 179q10 8 20 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <path d="M168 142Q176 84 226 74q28 2 36 34-18-14-26-8 6 20 6 42Z" fill="#E23645"/><rect x="158" y="134" width="94" height="19" rx="9.5" fill="#fff"/><circle cx="263" cy="110" r="10" fill="#fff"/></svg>`;
+  const v = { y: g.y };
+  openSheet(`<div class="xm-scene">${art}<div class="xm-snow" aria-hidden="true">${flakes}</div><button class="ibtn xm-x" type="button" data-close aria-label="${esc(t('Cerrar'))}">×</button></div>
+    <div class="sheet-b dc-note xm-b"><h2 id="sheet-title">${esc(g.ny ? t('¡Feliz {y}!', v) : t('¡Feliz Navidad y feliz {y}!', v))}</h2><p>${esc(t('Gracias por formar parte de SlapScore. Que el nuevo año te traiga muchos goles, buenas notas y pocos palos. ¡Nos vemos en la pista!'))}</p>
+      <button type="button" class="btn primary" data-close autofocus>${esc(t('¡Igualmente!'))}</button></div>`, 'dc-sheet xm-sheet');
+}
+function maybeGreet(tries = 0) {
+  const g = greeting();
+  if (!g || !greetDue()) { gwThisVisit = false; return; }
+  if ($('#ovl') || $('#lang-menu') || document.querySelector('.tour')) { if (tries < 8) setTimeout(() => maybeGreet(tries + 1), 2000); else gwThisVisit = false; return; }
+  try { localStorage.setItem(GREET_KEY, g.id); } catch {}
+  if (greetForce()) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} }
+  hideTip(false); greetSheet(g); trackEvent('greeting');
+  const iv = setInterval(() => { if ($('#ovl')) return; clearInterval(iv); if (!tourDone()) { gwThisVisit = false; if (route().view === 'matches') maybeTour(); } }, 500);
+}
 // ---------- buzón de sugerencias ----------
 // La web y su API (Worker de Cloudflare) están en la misma dirección: el token del administrador nunca sale de ella
 function apiBase() { return ''; }
@@ -3541,11 +3577,12 @@ document.addEventListener('click', (e) => { if (e.target.closest && e.target.clo
     return;
   }
   // un aviso grande como mucho por visita: el sorteo o, si no hay, el vídeo de novedades (Ko-fi y Discord esperan)
-  const gw = gwDue();
-  gwThisVisit = gw || promoDue();
+  // (y antes que ninguno, la felicitación de Navidad y Año Nuevo)
+  const greet = greetDue(), gw = gwDue();
+  gwThisVisit = greet || gw || promoDue();
   renderChrome(); go({ instant: true }); S.booted = true;
   trackView(route());
-  if (gwThisVisit) setTimeout(gw ? maybeGiveawayNote : maybePromoNote, 900);
+  if (gwThisVisit) setTimeout(greet ? maybeGreet : gw ? maybeGiveawayNote : maybePromoNote, 900);
   setTimeout(maybeKofiNote, 3000);
   setTimeout(maybeDiscordNote, 3600);
 })();

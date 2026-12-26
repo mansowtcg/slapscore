@@ -1227,4 +1227,9 @@ export default {
   "Bocinas de gol": "Sirènes de but",
   "Discos": "Palets",
   "Peinados": "Coiffures",
+  // felicitación de Navidad y Año Nuevo
+  "¡Feliz {y}!": "Bonne année {y} !",
+  "¡Feliz Navidad y feliz {y}!": "Joyeux Noël et bonne année {y} !",
+  "Gracias por formar parte de SlapScore. Que el nuevo año te traiga muchos goles, buenas notas y pocos palos. ¡Nos vemos en la pista!": "Merci de faire partie de SlapScore. Que la nouvelle année t’apporte plein de buts, de bonnes notes et peu de poteaux. On se retrouve sur la glace !",
+  "¡Igualmente!": "À toi aussi !",
 };

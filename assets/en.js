@@ -856,4 +856,9 @@ export default {
   "Bocinas de gol": "Goal horns",
   "Discos": "Pucks",
   "Peinados": "Hairstyles",
+  // felicitación de Navidad y Año Nuevo
+  "¡Feliz {y}!": "Happy {y}!",
+  "¡Feliz Navidad y feliz {y}!": "Merry Christmas and happy {y}!",
+  "Gracias por formar parte de SlapScore. Que el nuevo año te traiga muchos goles, buenas notas y pocos palos. ¡Nos vemos en la pista!": "Thanks for being part of SlapScore. May the new year bring you lots of goals, great ratings and very few posts. See you on the ice!",
+  "¡Igualmente!": "Same to you!",
 };

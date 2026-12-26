@@ -41,6 +41,12 @@
     "video": "assets/promo/cards-promo.mp4",
     "poster": "assets/promo/cards-promo.jpg"
   },
+  "greeting": {
+    "id": "navidad-2026",
+    "from": "2026-12-20T00:00:00+01:00",
+    "until": "2027-01-07T00:00:00+01:00",
+    "year": 2027
+  },
   "euslLive": {
     "season": 17,
     "url": "https://euslservices.com/league/eusl/17"

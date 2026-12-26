@@ -1227,4 +1227,9 @@ export default {
   "Bocinas de gol": "Gol kornaları",
   "Discos": "Paklar",
   "Peinados": "Saç modelleri",
+  // felicitación de Navidad y Año Nuevo
+  "¡Feliz {y}!": "{y} kutlu olsun!",
+  "¡Feliz Navidad y feliz {y}!": "Mutlu Noeller ve mutlu {y}!",
+  "Gracias por formar parte de SlapScore. Que el nuevo año te traiga muchos goles, buenas notas y pocos palos. ¡Nos vemos en la pista!": "SlapScore’un bir parçası olduğun için teşekkürler. Yeni yıl sana bol gol, yüksek puanlar ve az direk getirsin. Pistte görüşürüz!",
+  "¡Igualmente!": "Sana da!",
 };
