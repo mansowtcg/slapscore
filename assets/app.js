@@ -1363,7 +1363,7 @@ function apiBase() { return ''; }
 // el tipo de dispositivo, el idioma y si es la app instalada. El servidor cuenta personas con un resumen cifrado que
 // cambia cada mes y no guarda la IP. No se cuenta al administrador ni a los navegadores automáticos.
 const NOTRACK_KEY = 'slapscore-notrack';
-const TRK = { started: false, vis: 0, acc: 0 };
+const TRK = { started: false, vis: 0, acc: 0, q: [], src: {}, tm: 0 };
 function trackable() {
   if (!S.booted || navigator.webdriver || location.protocol !== 'https:' || isAdmin()) return false;
   // quien pide no ser rastreado (No rastrear / Global Privacy Control) no se cuenta
@@ -1377,6 +1377,19 @@ function beacon(o) {
   const url = apiBase() + '/api/v', body = JSON.stringify(o);
   try { fetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'content-type': 'text/plain' } }).catch(() => {}); }
   catch { try { navigator.sendBeacon && navigator.sendBeacon(url, body); } catch {} }
+}
+// Cada petición al Worker gasta cupo del plan de Cloudflare: páginas, acciones y tiempo se juntan y van en un solo envío,
+// al ocultar o cerrar la página, a los 4 minutos o al llegar a 40.
+function enqueue(k, v) {
+  TRK.q.push([k, v, Date.now()]);
+  if (TRK.q.length >= 40) sendQueue(); else if (!TRK.tm) TRK.tm = setTimeout(() => engFlush(true), 240_000);
+}
+function sendQueue() {
+  clearTimeout(TRK.tm); TRK.tm = 0;
+  const q = TRK.q; TRK.q = []; if (!q.length || !trackable()) return;
+  const now = Date.now();
+  beacon({ d: devKind(), l: String(navigator.language || '').slice(0, 2).toLowerCase(), s: LANG, a: standalone() ? 1 : 0, ...TRK.src, e: q.map(([k, v, t0]) => [k, v, Math.max(0, Math.round((now - t0) / 1000))]) });
+  TRK.src = {};
 }
 function pageKey(r) {
   switch (r.view) {
@@ -1394,7 +1407,7 @@ const OLD_HOST = /\.(github\.io|workers\.dev)$/;   // direcciones antiguas de la
 function trackView(r) {
   const p = pageKey(r);
   if (!p || !trackable()) return;
-  const o = { k: 0, p, d: devKind(), l: String(navigator.language || '').slice(0, 2).toLowerCase(), s: LANG, a: standalone() ? 1 : 0 };
+  const o = TRK.src;   // de dónde viene: va en el primer envío
   if (!TRK.started) {
     TRK.started = true; engOn();
     try { const q = new URLSearchParams(location.search); const v = q.get('ref') || q.get('utm_source'); if (v) o.q = v.slice(0, 40); } catch {}
@@ -1406,18 +1419,24 @@ function trackView(r) {
       if (rf) { q.delete('rf'); const qs = q.toString(); history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash); }
     } catch {}
   }
-  beacon(o);
+  enqueue(0, p);
 }
-function trackEvent(name) { if (TRK.started && trackable()) beacon({ k: 2, p: name }); }
-// tiempo con la página a la vista: se manda al ocultarla (cambiar de pestaña, bloquear el móvil, cerrar)
+function trackEvent(name) { if (TRK.started && trackable()) enqueue(2, name); }
+// tiempo con la página a la vista: se manda al ocultarla (cambiar de pestaña, bloquear el móvil, cerrar). Si solo hay unos
+// segundos sueltos y nada más que contar, se guardan para el siguiente envío.
 function engOn() { if (!document.hidden && !TRK.vis) TRK.vis = Date.now(); }
-function engFlush() {
+function engFlush(all) {
   if (TRK.vis) { TRK.acc += Date.now() - TRK.vis; TRK.vis = 0; }
-  const n = Math.round(TRK.acc / 1000); TRK.acc = 0;
-  if (n >= 1 && TRK.started && trackable()) beacon({ k: 1, n: Math.min(n, 1800) });
+  if (!document.hidden) engOn();
+  if (!TRK.started) return;
+  const n = Math.round(TRK.acc / 1000);
+  if (!TRK.q.length && n < (all === true ? 5 : 60)) return;
+  TRK.acc = 0;
+  if (n >= 1) TRK.q.push([1, Math.min(n, 1800), Date.now()]);
+  sendQueue();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) engFlush(); else if (TRK.started) engOn(); });
-addEventListener('pagehide', engFlush);
+addEventListener('pagehide', () => engFlush(true));
 function feedbackCard(cls = '') {
   return `<div class="card in fb-card ${cls}"><div class="card-b"><b>${ICON.chat}${esc(t('¿Ideas o errores?'))}</b><p>${esc(t('Cuéntanos qué mejorarías, qué falta o qué no funciona. Lo leemos todo.'))}</p><button class="btn" type="button" data-fb>${esc(t('Enviar sugerencia'))}</button></div></div>`;
 }

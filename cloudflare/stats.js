@@ -93,8 +93,27 @@ export function system(ua) {
 export const BOT = /bot\b|bot\/|crawl|spider|slurp|headless|lighthouse|pagespeed|gtmetrix|preview|facebookexternalhit|embedly|whatsapp\/|telegrambot|discordbot|python|curl\/|wget|httpclient|okhttp|axios|node-fetch|phantom|puppeteer|playwright|selenium|scrapy|monitor|uptime/i;
 
 // ---------- validación de lo que manda la web ----------
-const PAGES = new Set(['home', 'dia', 'partido', 'tabla', 'rankings', 'records', 'premios', 'resumen', 'juegos', 'racha', 'novedades', 'eusl', 'eurocups', 'notas', 'cmp', 'legal']);
-const EVENTS = new Set(['share', 'fav', 'install', 'feedback', 'push', 'tour', 'tourskip', 'obs', 'float', 'me', 'discord', 'giveaway', 'g-nota', 'g-hl', 'g-porra', 'promo', 'promo-games', 'promo-eurocups', 'promo-cards', 'twitch', 'bot', 'embed']);
+const PAGES = new Set(['home', 'dia', 'partido', 'tabla', 'rankings', 'records', 'premios', 'resumen', 'juegos', 'racha', 'novedades', 'eusl', 'eurocups', 'notas', 'cmp', 'legal', 'tienda']);
+const EVENTS = new Set(['share', 'fav', 'install', 'feedback', 'push', 'tour', 'tourskip', 'obs', 'float', 'me', 'discord', 'giveaway', 'g-nota', 'g-hl', 'g-porra', 'promo', 'promo-games', 'promo-eurocups', 'promo-cards', 'twitch', 'bot', 'embed', 'greeting', 'wish']);
+// Envío agrupado: la web junta lo de una visita y lo manda de una vez (cada petición gasta cupo del plan de Cloudflare).
+// { d, l, s, a, r, q, e: [[k, página | segundos | acción, antigüedad en segundos], ...] }, en orden. La procedencia (r, q)
+// es de la primera página. Las pestañas abiertas con la versión anterior siguen mandando los eventos de uno en uno.
+export const MAX_BATCH = 60;
+export function cleanBatch(b, who) {
+  if (!b || typeof b !== 'object') return [];
+  if (!Array.isArray(b.e)) { const d = cleanHit(b, who); return d ? [d] : []; }
+  const out = []; let first = true;
+  for (const x of b.e.slice(0, MAX_BATCH)) {
+    if (!Array.isArray(x)) continue;
+    const k = Number(x[0]);
+    const d = cleanHit(k === 0 ? { k, p: x[1], d: b.d, l: b.l, s: b.s, a: b.a, ...(first ? { r: b.r, q: b.q } : {}) } : k === 1 ? { k, n: x[1] } : { k, p: x[1] }, who);
+    if (!d) continue;
+    if (k === 0) first = false;
+    d.t = Math.max(0, Math.min(1800, Number(x[2]) || 0));
+    out.push(d);
+  }
+  return out;
+}
 export function cleanHit(b, { ip, ua, cc }) {
   if (!b || typeof b !== 'object') return null;
   const k = Number(b.k);
@@ -205,7 +224,7 @@ export class Stats {
   async fetch(request) {
     const u = new URL(request.url);
     try {
-      if (request.method === 'POST' && u.pathname === '/hit') { await this.hit(await request.json()); return new Response(null, { status: 204 }); }
+      if (request.method === 'POST' && u.pathname === '/hit') { const b = await request.json(); for (const d of Array.isArray(b) ? b.slice(0, MAX_BATCH) : [b]) await this.hit(d); return new Response(null, { status: 204 }); }
       if (request.method === 'POST' && u.pathname === '/forget') return Response.json(await this.forget(String((await request.json()).id || '')));
       if (request.method === 'POST' && u.pathname === '/fb') return Response.json(this.fbAllow(String((await request.json()).ip || '')));
       if (request.method === 'POST' && u.pathname === '/ov') return Response.json(this.ovAllow(String((await request.json()).ip || '')));
@@ -243,7 +262,10 @@ export class Stats {
     if (this.dayN.n >= DAY_CAP) return false;
     this.dayN.n++;
     const vh = await this.visitor(String(d.id || ''), now);
-    const id = this.lastId = Math.max(this.lastId + 1, now * 1000);
+    // el momento en que pasó (los envíos agrupados llegan después), sin salirse del día en curso: los cerrados ya están resumidos
+    const ts = Math.max(dayStart(today), now - Math.round((Number(d.t) || 0) * 1000));
+    let id = ts * 1000 + (this.seq = ((this.seq || 0) + 1) % 1000);
+    while (this.q('SELECT 1 FROM hits WHERE id = ?', id).length) id++;
     if (d.k === 0) {
       this.sql.exec('INSERT INTO hits (id, vh, k, p, ref, cc, dev, br, os, lang, sl, app) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         id, vh, d.p, d.ref ?? null, d.cc ?? null, d.dev ?? null, d.br ?? null, d.os ?? null, d.lang ?? null, d.sl ?? null, d.app ? 1 : 0);

@@ -17,7 +17,7 @@
 //
 // Visitas: se guardan en el Durable Object "Stats" (stats.js), sin cookies ni IP. Ver la explicación allí.
 
-import { Stats, cleanHit, BOT } from './stats.js';
+import { Stats, cleanBatch, BOT } from './stats.js';
 import { checkHealth, getAlerts, putAlerts, okEmail, sendMail } from './alerts.js';
 import { preview, playerExists } from './preview.js';
 import { webhook as kofiHook, admin as kofiAdmin } from './kofi.js';
@@ -178,12 +178,12 @@ async function visit(request, env, ctx) {
   const ua = request.headers.get('user-agent') || '';
   if (!env.STATS || !ua || BOT.test(ua) || tooBig(request)) return new Response(null, { status: 204, headers: h });
   let b = null;
-  try { b = JSON.parse((await request.text()).slice(0, 2000)); } catch {}
+  try { b = JSON.parse((await request.text()).slice(0, 4000)); } catch {}
   const ip = request.headers.get('cf-connecting-ip') || '';
-  const d = cleanHit(b, { ip, ua, cc: request.cf && request.cf.country });
-  if (d) d.rk = ipKey(ip);   // solo para el límite por conexión (no se guarda)
-  if (d) {
-    const p = statsStub(env).fetch('https://stats/hit', { method: 'POST', body: JSON.stringify(d) }).catch(() => {});
+  const list = cleanBatch(b, { ip, ua, cc: request.cf && request.cf.country });
+  for (const d of list) d.rk = ipKey(ip);   // solo para el límite por conexión (no se guarda)
+  if (list.length) {
+    const p = statsStub(env).fetch('https://stats/hit', { method: 'POST', body: JSON.stringify(list) }).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
   }
   return new Response(null, { status: 204, headers: h });
@@ -362,8 +362,11 @@ async function rating(request, env, ctx) {
 }
 
 // ---------- buscadores: robots.txt y sitemap.xml ----------
-const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n\nSitemap: ${SITE}/sitemap.xml\n`;
-// Secciones de la web y los jugadores con al menos 5 partidos en SlapScore (cada página enlaza sus otros idiomas)
+// Los robots que copian webs para entrenar IA o para herramientas de SEO no aportan visitas y cada página que piden gasta
+// cupo de Cloudflare: fuera. Google, Bing y los buscadores (también los de IA) siguen entrando.
+const NO_BOTS = ['GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Applebot-Extended', 'Google-Extended', 'meta-externalagent', 'Diffbot', 'ImagesiftBot', 'AhrefsBot', 'SemrushBot', 'MJ12bot', 'DotBot', 'DataForSeoBot', 'BLEXBot', 'PetalBot'];
+const ROBOTS = `${NO_BOTS.map((x) => `User-agent: ${x}\n`).join('')}Disallow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n\nSitemap: ${SITE}/sitemap.xml\n`;
+// Secciones de la web y los jugadores con al menos 50 partidos en SlapScore (cada página que visita un buscador gasta cupo) (cada página enlaza sus otros idiomas)
 const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'tienda', 'eurocups', 'eusl', 'notas', 'novedades'];
 async function sitemap(request, env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(`${SITE}/sitemap.xml`);
@@ -372,7 +375,7 @@ async function sitemap(request, env, ctx) {
   const urls = SITEMAP_PAGES.map((k) => loc(k ? pathFor(k, 'en') : '/'));
   try {
     const list = await gzJSON(env, '/data/search.json.gz');
-    if (Array.isArray(list)) for (const x of list.filter((x) => Array.isArray(x) && /^\d{1,12}$/.test(String(x[0])) && (x[4] || 0) >= 5).sort((a, b) => (b[4] || 0) - (a[4] || 0)).slice(0, 40000)) urls.push(loc(`/player/${x[0]}`));
+    if (Array.isArray(list)) for (const x of list.filter((x) => Array.isArray(x) && /^\d{1,12}$/.test(String(x[0])) && (x[4] || 0) >= 50).sort((a, b) => (b[4] || 0) - (a[4] || 0)).slice(0, 40000)) urls.push(loc(`/player/${x[0]}`));
   } catch (e) { console.log('sitemap: ' + (e && e.message)); }
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`;
   const res = new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
