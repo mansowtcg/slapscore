@@ -1366,6 +1366,8 @@ const NOTRACK_KEY = 'slapscore-notrack';
 const TRK = { started: false, vis: 0, acc: 0, q: [], src: {}, tm: 0 };
 function trackable() {
   if (!S.booted || navigator.webdriver || location.protocol !== 'https:' || isAdmin()) return false;
+  // los robots que abren la web entera (Exa, 30 dic 2026) tampoco se cuentan, y cada aviso suyo gastaría cupo del Worker
+  if (/bot\b|bot\/|crawl|spider|headless/i.test(navigator.userAgent)) return false;
   // quien pide no ser rastreado (No rastrear / Global Privacy Control) no se cuenta
   if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1') return false;
   try { if (localStorage.getItem(NOTRACK_KEY)) return false; } catch {}

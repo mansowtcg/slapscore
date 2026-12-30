@@ -364,7 +364,7 @@ async function rating(request, env, ctx) {
 // ---------- buscadores: robots.txt y sitemap.xml ----------
 // Los robots que copian webs para entrenar IA o para herramientas de SEO no aportan visitas y cada página que piden gasta
 // cupo de Cloudflare: fuera. Google, Bing y los buscadores (también los de IA) siguen entrando.
-const NO_BOTS = ['Reflectionbot', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Applebot-Extended', 'Google-Extended', 'meta-externalagent', 'Diffbot', 'ImagesiftBot', 'AhrefsBot', 'SemrushBot', 'MJ12bot', 'DotBot', 'DataForSeoBot', 'BLEXBot', 'PetalBot'];
+const NO_BOTS = ['Reflectionbot', 'ExaSearchBot', 'ExaBot', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Applebot-Extended', 'Google-Extended', 'meta-externalagent', 'Diffbot', 'ImagesiftBot', 'AhrefsBot', 'SemrushBot', 'MJ12bot', 'DotBot', 'DataForSeoBot', 'BLEXBot', 'PetalBot'];
 // Comparar jugadores: combinaciones casi infinitas en 7 idiomas (el 28 dic 2026 un robot de IA se comía el cupo con ellas)
 const NO_CMP = ['compare', 'comparar', 'comparer', 'vergleich', 'karsilastir', 'porownaj'].map((x) => `Disallow: /${x}/\n`).join('');
 const ROBOTS = `${NO_BOTS.map((x) => `User-agent: ${x}\n`).join('')}Disallow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n${NO_CMP}\nSitemap: ${SITE}/sitemap.xml\n`;
