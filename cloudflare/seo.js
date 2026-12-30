@@ -12,7 +12,7 @@ const NO_CMP = ['compare', 'comparar', 'comparer', 'vergleich', 'karsilastir', '
 export const ROBOTS = `${NO_BOTS.map((x) => `User-agent: ${x}\n`).join('')}Disallow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n${NO_CMP}\nSitemap: ${SITE}/sitemap.xml\n`;
 // Secciones de la web y los jugadores con al menos 50 partidos en SlapScore (cada página que visita un buscador gasta cupo;
 // cada página enlaza sus otros idiomas)
-const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'tienda', 'eurocups', 'eusl', 'notas', 'novedades'];
+const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'tienda', 'clubes', 'eurocups', 'eusl', 'notas', 'novedades'];
 export function sitemapXml(list) {
   const loc = (p) => `<url><loc>${SITE}${p}</loc></url>`;
   const urls = SITEMAP_PAGES.map((k) => loc(k ? pathFor(k, 'en') : '/'));

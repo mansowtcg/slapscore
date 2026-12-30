@@ -32,6 +32,7 @@ function setIndex(idx) {
   if (Array.isArray(idx.sup)) idx.sup.forEach((id) => S.sup && S.sup.add(String(id)));   // supporters de Ko-fi (los junta el robot)
   // la tienda solo sale en el menú si el robot la publica (API oficial de Slapshot)
   document.querySelectorAll('[data-nav="tienda"]').forEach((a) => { a.hidden = !(idx.files && idx.files.shop); });
+  document.querySelectorAll('[data-nav="clubes"]').forEach((a) => { a.hidden = !(idx.files && idx.files.clubs); });
 }
 
 // ---------- favoritos (solo en este navegador) ----------
@@ -158,6 +159,14 @@ const loadShop = () => (hasFile('shop') ? remember('shop:' + fileVer('shop'), ()
 const loadCosmetics = () => (hasFile('cosmetics') ? remember('cos:' + fileVer('cosmetics'), () => getJSON('data/cosmetics.json.gz', fileVer('cosmetics'))) : Promise.resolve(null));
 const loadLooks = () => (hasFile('looks') ? remember('looks:' + fileVer('looks'), () => getJSON('data/looks.json.gz', fileVer('looks'))) : Promise.resolve(null));
 const loadOfficial = () => import('./official.js');
+// clubes (crawler/clubs.js): la lista y la ficha de cada uno (null si el robot aún no la ha cargado)
+const loadClubs = () => (hasFile('clubs') ? remember('clubs:' + fileVer('clubs'), () => getJSON('data/clubs.json.gz', fileVer('clubs'))) : Promise.reject(notFoundErr()));
+const loadClub = (id) => { const b = Number(id) % 128; return remember('club:' + b + ':' + fileVer('cv'), () => getJSON(`data/club/${b}.json.gz`, fileVer('cv')).catch((e) => { if (e.status === 404) return {}; throw e; })).then((x) => x[id] || null); };
+let clubsMod = null;   // assets/clubs.js, cargado antes de pintar un perfil o un partido que lleve club
+const needClubs = (on) => (on && !clubsMod ? import('./clubs.js').then((M) => { clubsMod = M; }).catch(() => {}) : Promise.resolve());
+const DF_MY = new Intl.DateTimeFormat(LOC, { month: 'long', year: 'numeric' }), DF_DMY = new Intl.DateTimeFormat(LOC, { day: 'numeric', month: 'short', year: 'numeric' });
+const clubX = () => ({ t, esc, ICON, LANG, int, dec, pct, pl, ago, fold, avatar, rank, resLetter, regionLabel, matchHref, notFound, errorBox, skeletonList, DF_MY, DF_DMY, loadClubs, loadClub, loadSearch,
+  keyAt: (ms) => { const m = C.madrid(ms); return `${m.day}/${m.hour}`; } });
 // cola en directo: un archivo del robot (crawler/official.js), no el Worker, para no gastar peticiones de Cloudflare
 const loadQueue = () => (hasFile('queue') ? remember('queue:' + fileVer('queue'), () => getJSON('data/queue.json', fileVer('queue'))).catch(() => null) : Promise.resolve(null));
 const DF_WDTIME = new Intl.DateTimeFormat(LOC, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -317,7 +326,7 @@ const APP = $('#app');
 // Menú de arriba: pocas entradas. Récords y «En racha» van como pestañas dentro de Rankings; Premios tiene la suya
 // (resumen del día, y equipo de la semana y jugador del mes), que en el móvil va dentro de Rankings; «Cómo puntuamos»
 // y Novedades, dentro de Info. Los minijuegos, en el móvil, desde los accesos de la portada.
-const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['tienda', 'Tienda'], ['eusl', 'Ligas', 'eurocups'], ['novedades', 'Info', 'notas,legal']];
+const NAV = [['partidos', 'Partidos'], ['jugadores', 'Jugadores'], ['rankings', 'Rankings', 'records,racha'], ['resumen', 'Premios', 'premios'], ['juegos', 'Juegos'], ['clubes', 'Clubes'], ['tienda', 'Tienda'], ['eusl', 'Ligas', 'eurocups'], ['novedades', 'Info', 'notas,legal']];
 // Novedades: punto en el menú y aviso en la portada hasta que se vean (news.js)
 const NEWS_KEY = 'slapscore-news';
 const newsUnseen = () => { try { return (localStorage.getItem(NEWS_KEY) || '') < NEWS_DATE; } catch { return false; } };
@@ -339,7 +348,7 @@ APP.innerHTML = `
     </div>
   </div>
   <nav class="wrap nav" aria-label="${esc(t('Secciones'))}">
-    ${NAV.map(([k, l, also]) => `<a href="#${k}" data-nav="${k}"${also ? ` data-also="${also}"` : ''}${k === 'tienda' ? ' hidden' : ''}>${esc(t(l))}${k === 'novedades' ? newsDot() : ''}</a>`).join('')}
+    ${NAV.map(([k, l, also]) => `<a href="#${k}" data-nav="${k}"${also ? ` data-also="${also}"` : ''}${k === 'tienda' || k === 'clubes' ? ' hidden' : ''}>${esc(t(l))}${k === 'novedades' ? newsDot() : ''}</a>`).join('')}
   </nav>
 </header>
 <div class="pbar" id="pbar" aria-hidden="true"></div>
@@ -585,6 +594,8 @@ function route() {
   if (h.startsWith('m-')) return { view: 'match', ...(parseMatch(h) || {}) };
   if (h.startsWith('j-')) return { view: 'player', pid: h.slice(2) };
   if (h.startsWith('d-')) return { view: 'matches', day: h.slice(2) };
+  if (/^c-\d{1,9}$/.test(h)) return { view: 'club', id: h.slice(2) };
+  if (h === 'clubes') return { view: 'clubes' };
   if (h.startsWith('cmp-')) { const [a, b] = h.slice(4).split('-'); return { view: 'compare', a, b: b || '' }; }
   if (h === 'records' || h === 'récords') return { view: 'records' };
   if (h === 'premios' || h === 'awards') return { view: 'premios' };
@@ -601,10 +612,10 @@ function route() {
   return { view: ['jugadores', 'rankings', 'notas', 'eusl', 'legal'].includes(h) ? h : 'matches' };
 }
 function setNav(view) {
-  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', eurocups: 'eurocups', notas: 'notas', novedades: 'novedades', tienda: 'tienda' };
+  const map = { matches: 'partidos', match: 'partidos', player: 'jugadores', compare: 'jugadores', jugadores: 'jugadores', rankings: 'rankings', records: 'records', premios: 'premios', resumen: 'resumen', juegos: 'juegos', racha: 'racha', eusl: 'eusl', eurocups: 'eurocups', notas: 'notas', novedades: 'novedades', tienda: 'tienda', clubes: 'clubes', club: 'clubes' };
   const k = map[view];
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad', tienda: 'Tienda' }[view];
+  const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad', tienda: 'Tienda', clubes: 'Clubes', club: 'Clubes' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore · Slapshot: Rebound stats';
   // la portada sirve para todas las direcciones: la dirección buena (para los buscadores) es la que está abierta
   const can = $('link[rel="canonical"]'); if (can) can.href = 'https://slapscore.app' + location.pathname;
@@ -641,6 +652,8 @@ function prefetch(r) {
   if (r.view === 'eusl') return loadEusl();
   if (r.view === 'eurocups') return loadEc().catch(() => null);
   if (r.view === 'tienda') return hasFile('shop') ? Promise.all([loadShop(), loadCosmetics(), loadOfficial()]).catch(() => null) : null;
+  if (r.view === 'clubes') return hasFile('clubs') ? Promise.all([loadClubs(), needClubs(true)]).catch(() => null) : null;
+  if (r.view === 'club') return hasFile('clubs') ? Promise.all([loadClubs(), loadClub(r.id), loadSearch(), needClubs(true)]).catch(() => null) : null;
   if (r.view === 'matches') { const d = pickDay(r.day); return d ? Promise.all([loadMeta(d).then((m) => firstChunks(d, m)), loadTop(), loadAwards().catch(() => null)]) : null; }
   return null;
 }
@@ -707,6 +720,7 @@ function render(r, tok) {
   if (r.view === 'eusl') return viewEusl(tok);
   if (r.view === 'eurocups') return viewEuroCups(tok);
   if (r.view === 'tienda') return viewShop(tok);
+  if (r.view === 'clubes' || r.view === 'club') return viewClubs(r, tok);
   if (r.view === 'notas') return viewMethod();
   if (r.view === 'novedades') return viewNews();
   if (r.view === 'legal') return viewLegal(tok);
@@ -1094,7 +1108,8 @@ function drawHomeChips() {
   const b = homeSups.length ? `<button type="button" class="hc" data-sup-open><span class="sup" aria-hidden="true">♥</span><span>${esc(t('Supporters'))}</span><i>${int(homeSups.length)}</i></button>` : '';
   const g = `<a class="hc" href="#juegos">${ICON.games}<span>${esc(t('Minijuegos'))}</span></a>`;
   const sh = hasFile('shop') ? `<a class="hc" href="#tienda">${ICON.bag}<span>${esc(t('Tienda'))}</span></a>` : '';
-  el.innerHTML = `<div class="home-chips">${a}${sh}${g}${b}</div>`;
+  const cl = hasFile('clubs') ? `<a class="hc" href="#clubes">${ICON.users}<span>${esc(t('Clubes'))}</span></a>` : '';
+  el.innerHTML = `<div class="home-chips">${a}${cl}${sh}${g}${b}</div>`;
 }
 function supportersSheet() {
   if (!homeSups.length) return;
@@ -1402,6 +1417,7 @@ function pageKey(r) {
     case 'compare': return 'cmp';
     case 'jugadores': return 'tabla';
     case 'rankings': case 'records': case 'premios': case 'resumen': case 'juegos': case 'racha': case 'eusl': case 'eurocups': case 'notas': case 'legal': case 'novedades': case 'tienda': return r.view;
+    case 'clubes': case 'club': return 'clubes';
     case 'admin': return null;
     default: return r.day && r.day !== today() ? 'dia' : 'home';
   }
@@ -1587,7 +1603,7 @@ function drawRight(st, top) {
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${rank(p.rk, 26)}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span>${esc(p.n)}${supMark(p.id)}</span><span class="sub">${esc(p.rank || '')}</span></span><span class="v">${int(p.mmr)}</span></a>`).join('')}</div></div>`;
   if (top && top.active && top.active.length) html += `<div class="card in"><div class="card-h"><h3>${esc(t('Más activos'))}</h3><small>${esc(t('7 días'))}</small></div><div style="padding-bottom:8px">${top.active.slice(0, 5).map((p, i) =>
     `<a class="lrow" href="#j-${esc(p.id)}"><span class="i">${i + 1}</span>${avatar(p.n, p.id, 'sm')}<span class="nm" style="flex-direction:column;align-items:flex-start;gap:0"><span class="nr"><span class="t">${esc(p.n)}${supMark(p.id)}</span>${rank(p.rk, 20)}</span><span class="sub">${esc(pl(p.gp, 'partido', 'partidos'))}</span></span>${badge(p.avg)}</a>`).join('')}</div></div>`;
-  html += `<div class="card in links">${hasFile('shop') ? `<a href="#tienda">${ICON.bag}<span><b>${esc(t('Tienda'))}</b><small>${esc(t('La tienda del juego de hoy y tu lista de deseos'))}</small></span>${ICON.right}</a>` : ''}<a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>${esc(t('Ligas'))}</b><small>${esc(t('EUSL y torneos de EURO Cups'))}</small></span>${ICON.right}</a></div>`;
+  html += `<div class="card in links">${hasFile('clubs') ? `<a href="#clubes">${ICON.users}<span><b>${esc(t('Clubes'))}</b><small>${esc(t('Ranking, miembros y cara a cara'))}</small></span>${ICON.right}</a>` : ''}${hasFile('shop') ? `<a href="#tienda">${ICON.bag}<span><b>${esc(t('Tienda'))}</b><small>${esc(t('La tienda del juego de hoy y tu lista de deseos'))}</small></span>${ICON.right}</a>` : ''}<a href="#records">${ICON.trophy}<span><b>${esc(t('Récords'))}</b><small>${esc(t('Las mejores marcas y rachas'))}</small></span>${ICON.right}</a><a href="#eusl">${ICON.league}<span><b>${esc(t('Ligas'))}</b><small>${esc(t('EUSL y torneos de EURO Cups'))}</small></span>${ICON.right}</a></div>`;
   el.innerHTML = html;
   fillSupporters(st.tok); fillDaily(st.tok); fillQueue(st);
 }
@@ -1634,6 +1650,9 @@ async function viewMatch(r, tok) {
     const rk = new Map(); if (se) for (const p of se.p) rk.set(p[0], { rk: p[6], approx: !!p[7] });
     m.players.forEach((p) => { const x = rk.get(p.pid); p.rk = x ? x.rk : ''; p.rkApprox = x ? x.approx : false; });
   } else m = fromSummary(se);
+  const cls = se && Array.isArray(se.cl) ? se.cl : null;   // clubes que jugaron el partido
+  if (cls) { await needClubs(true); if (!live(tok)) return; }
+  const clubTag = (i) => (cls && cls[i] && clubsMod ? clubsMod.clubPill(clubX(), cls[i]) : '');
   m.key = r.key; m.archived = fromSum; m.dayArchived = !!meta.x;
   if (MPER.id !== m.id) { MPER.id = m.id; MPER.j = -1; }
   if (!m.per || MPER.j >= m.per.length) MPER.j = -1;
@@ -1648,11 +1667,11 @@ async function viewMatch(r, tok) {
     <section class="card evh in" aria-label="${esc(t('Marcador'))}">
       <div class="evh-top"><span>${esc(cap(DF_FULL.format(new Date(m.t))))} · ${DF_TIME.format(new Date(m.t))}</span><span class="evh-acts"><button type="button" class="tbtn" id="m-share">${ICON.share}<span>${esc(t('Compartir'))}</span></button><button type="button" class="tbtn" id="m-obs" title="${esc(t('Overlay para OBS'))}">${ICON.obs}<span>${esc(t('Overlay'))}</span></button><a href="https://slapshot.gg/matches/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">slapshot.gg ${ICON.ext}</a></span></div>
       <div class="evh-main">
-        <div class="evh-team">${crest('home', 56)}<b>${esc(HOME())}</b><span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'home'))}</span></div>
+        <div class="evh-team">${crest('home', 56)}<b>${esc(HOME())}</b>${clubTag(0)}<span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'home'))}</span></div>
         <div class="evh-score"><div class="sc" aria-label="${esc(HOME())} ${m.score.home}, ${esc(AWAY())} ${m.score.away}"><span class="${lose('home')}">${m.score.home}</span><i>-</i><span class="${lose('away')}">${m.score.away}</span></div>
           <span class="pill ${m.ot ? 'ot' : ''}">${esc(endLabel(m.endReason, m.ot))}</span>${isCustom(m.type) ? `<span class="pill cu-pill" title="${esc(t('No cuenta para la nota media en públicas'))}">${esc(t('Custom'))}</span><span id="m-ec"></span>` : ''}
           ${m.per ? `<div class="per-sc" aria-label="${esc(t('Marcador por periodos'))}">${m.per.map((x) => `<span title="${esc(perLabel(x))}">${x.score.home}-${x.score.away}</span>`).join('')}</div>` : ''}</div>
-        <div class="evh-team">${crest('away', 56)}<b>${esc(AWAY())}</b><span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'away'))}</span></div>
+        <div class="evh-team">${crest('away', 56)}<b>${esc(AWAY())}</b>${clubTag(1)}<span class="avg">${esc(t('Nota media'))} ${badge(avg(m, 'away'))}</span></div>
       </div>
     </section>
     <div style="height:16px"></div>
@@ -2325,7 +2344,9 @@ function streakPill(cs) {
 async function viewPlayer(pid, tok) {
   MAIN.innerHTML = `<div class="card"><div class="ph"><div class="sk" style="width:76px;height:76px;border-radius:50%"></div><div><div class="sk" style="height:26px;width:220px"></div><div class="sk" style="height:12px;width:260px;margin-top:10px"></div></div></div></div><div style="height:16px"></div>${skeletonList(5)}`;
   let P, AT, LK;
-  try { [P, AT, , LK] = await Promise.all([loadP(pid), loadAttr().catch(() => null), loadAwards().catch(() => null), loadLooks().catch(() => null)]); }
+  // con club o temporadas (API oficial), hace falta clubs.js para pintarlos
+  const withClub = async (x) => { const m = x.meta || {}; await needClubs(m.cl || m.ss || m.lv); return x; };
+  try { [P, AT, , LK] = await Promise.all([loadP(pid).then(withClub), loadAttr().catch(() => null), loadAwards().catch(() => null), loadLooks().catch(() => null)]); }
   catch (e) {
     if (!live(tok)) return;
     if (e.status === 404) {
@@ -2365,7 +2386,7 @@ async function viewPlayer(pid, tok) {
     <section class="card in">
       <div class="ph">${avatar(P.n, P.id, 'lg')}<div style="min-width:0"><h1>${esc(P.n)} ${rank(meta.rk, 30)}${S.sup && S.sup.has(String(P.id)) ? `<span class="pill sup-pill" title="${esc(t('Apoya SlapScore'))}">♥ Supporter</span>` : ''}${((aw) => aw ? `${aw.months.length ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Jugador del mes'))} · ${esc(awMonth(aw.months[0]))}</a>` : ''}${aw.weeks ? `<a class="pill aw-pill" href="#premios">${ICON.trophy}${esc(t('Equipo de la semana'))}${aw.weeks > 1 ? ' ×' + aw.weeks : ''}</a>` : ''}` : '')(awardsOf(String(P.id)))}${favBtn(P.id, P.n)}${pushOk() || isIOS() ? `<button type="button" class="fav-btn bell-btn" data-pbell="${esc(P.id)}" data-n="${esc(P.n)}" aria-pressed="${pushOn && isFav(P.id)}" aria-label="${esc(t('Avisarme de sus partidos'))}" title="${esc(t('Avisarme de sus partidos'))}">${ICON.bell}</button>` : ''}</h1>
         <div class="meta"><span>ID ${esc(P.id)}</span>${allGames[0] ? `<span>${esc(t('Último partido {x}', { x: ago(allGames[0].t) }))}</span>` : ''}<a href="https://slapshot.gg/players/${encodeURIComponent(P.id)}" target="_blank" rel="noopener">slapshot.gg ${ICON.ext}</a></div>
-        <div class="ph-tags">${gtPill(look)}${streakPill(cs)}${feat ? `<span class="pill">${ICON.bolt}${esc(t('Destacado'))}</span>` : ''}${bs >= 3 ? `<span class="pill">${esc(t('Mejor racha: {n} victorias', { n: bs }))}</span>` : ''}${onlyCus ? `<span class="pill cu-pill">${esc(t('Solo juega custom'))}</span>` : ''}</div></div>
+        <div class="ph-tags">${clubsMod && meta.cl ? clubsMod.clubPill(clubX(), meta.cl) : ''}${gtPill(look)}${streakPill(cs)}${feat ? `<span class="pill">${ICON.bolt}${esc(t('Destacado'))}</span>` : ''}${bs >= 3 ? `<span class="pill">${esc(t('Mejor racha: {n} victorias', { n: bs }))}</span>` : ''}${onlyCus ? `<span class="pill cu-pill">${esc(t('Solo juega custom'))}</span>` : ''}</div></div>
         <div class="ph-side"><div class="avg">${badge(avgR, 'xl')}<span class="avg-l">${esc(t('Nota media'))}<small class="avg-m${cus ? ' cu' : ''}">${esc(t(cus ? 'en custom' : 'en públicas'))}</small>${adjLabel(P.id) ? `<small class="avg-adj">${esc(adjLabel(P.id))}</small>` : ''}</span></div>${cardMini(card)}</div></div>
       <div class="ph-acts"><button class="btn sm me-tg" type="button" id="p-me" aria-pressed="${isMe(P.id)}" title="${esc(isMe(P.id) ? t('Pulsa si ya no es tu perfil') : t('Marca este perfil como el tuyo'))}">${ICON.user}${esc(isMe(P.id) ? t('Tu perfil') : t('Soy yo'))}</button><a class="btn sm" href="#cmp-${esc(P.id)}">${ICON.vs}${esc(t('Comparar'))}</a><button class="btn sm" type="button" id="p-shimg">${ICON.share}${esc(t('Compartir imagen'))}</button><button class="btn sm" type="button" data-share>${esc(t('Copiar enlace'))}</button>${floatOk() ? `<button class="btn sm" type="button" id="p-float">${ICON.float}${esc(t('Ventana flotante'))}</button>` : ''}<button class="btn sm" type="button" id="p-obs">${ICON.obs}${esc(t('Overlay para OBS'))}</button>${isAdmin() ? `<button class="btn sm" type="button" id="p-follow">${seed ? 'Dejar de seguir (admin)' : 'Seguir (admin)'}</button>` : ''}</div>
       ${supportUrl() && !(S.sup && S.sup.has(String(P.id))) ? `<button type="button" class="ph-prio" data-kofi-how><span class="sp-ic">${ICON.bolt}</span><span class="t"><b>${esc(t('¿Es tu perfil?'))}</b> ${esc(t('Apoya SlapScore en Ko-fi con lo que quieras y tus partidos se cargarán antes.'))}</span>${ICON.right}</button>` : ''}
@@ -2381,6 +2402,7 @@ async function viewPlayer(pid, tok) {
         ${weekCard(games, true)}
         <div class="card in"><div class="card-h"><h3>${esc(t('Notas por partido'))}</h3><small>${esc(t('la línea es su media'))}</small></div><div class="chart">${ratingChart(games.slice(0, 30).reverse(), avgR)}</div></div>
         ${meta.rh && meta.rh.length > 1 ? `<div class="card in"><div class="card-h"><h3>${esc(t('Evolución del MMR'))}</h3><small>${esc(pl(meta.rh.length, 'registro', 'registros'))}</small></div><div class="chart">${mmrChart(meta.rh)}</div>${rankMoves(meta.rh)}</div>` : ''}
+        ${clubsMod && (meta.ss || meta.lv) ? clubsMod.careerCard(clubX(), meta) : ''}
         ${attr ? `<div class="card in"><div class="card-h"><h3>${esc(t('Atributos'))}</h3><small>${esc(t('frente a {n} jugadores', { n: int(AT.n) }))}</small></div>${radar(attr)}</div>` : ''}
         ${arenaCard(games)}
       </div>
@@ -3071,6 +3093,18 @@ async function viewGames(tok) {
     const M = await import('./games.js');
     if (live(tok)) await M.mount(MAIN, { ...ctx(), t, esc, ICON, LANG, fmtR, rcls, pct, pl, fold, matchHref, awRange, DF_DM, DF_LONGDAY, dayDate, today, skeletonList, errorBox, copyText, trackEvent, loadAwards, loadTable }, () => live(tok));
   } catch (e) { if (live(tok)) errorBox(e); }
+}
+
+// =====================================================================
+// CLUBES (API oficial de Slapshot): clubs.js
+// =====================================================================
+async function viewClubs(r, tok) {
+  if (!hasFile('clubs')) { notFound(t('Los clubes todavía no están disponibles.')); return; }
+  MAIN.innerHTML = skeletonList(6);
+  await needClubs(true); if (!live(tok)) return;
+  if (!clubsMod) { errorBox(null); return; }
+  try { await (r.view === 'club' ? clubsMod.mountClub(MAIN, r.id, clubX(), () => live(tok)) : clubsMod.mountList(MAIN, clubX(), () => live(tok))); }
+  catch (e) { if (live(tok)) errorBox(e); }
 }
 
 // =====================================================================

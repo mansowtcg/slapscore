@@ -93,7 +93,7 @@ export function system(ua) {
 export const BOT = /bot\b|bot\/|crawl|spider|slurp|headless|lighthouse|pagespeed|gtmetrix|preview|facebookexternalhit|embedly|whatsapp\/|telegrambot|discordbot|python|curl\/|wget|httpclient|okhttp|axios|node-fetch|phantom|puppeteer|playwright|selenium|scrapy|monitor|uptime/i;
 
 // ---------- validación de lo que manda la web ----------
-const PAGES = new Set(['home', 'dia', 'partido', 'tabla', 'rankings', 'records', 'premios', 'resumen', 'juegos', 'racha', 'novedades', 'eusl', 'eurocups', 'notas', 'cmp', 'legal', 'tienda']);
+const PAGES = new Set(['home', 'dia', 'partido', 'tabla', 'rankings', 'records', 'premios', 'resumen', 'juegos', 'racha', 'novedades', 'eusl', 'eurocups', 'notas', 'cmp', 'legal', 'tienda', 'clubes']);
 const EVENTS = new Set(['share', 'fav', 'install', 'feedback', 'push', 'tour', 'tourskip', 'obs', 'float', 'me', 'discord', 'giveaway', 'g-nota', 'g-hl', 'g-porra', 'promo', 'promo-games', 'promo-eurocups', 'promo-cards', 'twitch', 'bot', 'embed', 'greeting', 'wish']);
 // Envío agrupado: la web junta lo de una visita y lo manda de una vez (cada petición gasta cupo del plan de Cloudflare).
 // { d, l, s, a, r, q, e: [[k, página | segundos | acción, antigüedad en segundos], ...] }, en orden. La procedencia (r, q)

@@ -1,5 +1,8 @@
 // Robot de SlapScore (v3, incremental).
-// 1) Rastrea slapshot.gg jugador a jugador (últimos 10 partidos + rango/MMR) respetando su límite.
+// 1) Busca los partidos nuevos jugador a jugador (historial + rango/MMR) respetando el límite de quien los da:
+//    · API público oficial (crawler/slapapi.js), en cuanto hay clave de producción (SLAPSHOT_API_ENV = api) y sus métodos
+//      de la v4.0.0 responden. El historial solo trae las cifras básicas: cada partido nuevo se pide entero (/games/<id>).
+//    · si no, slapshot.gg, solo para jugadores activos (y nunca con SLAPSHOT_GG_CRAWL = off).
 // 2) Añade solo lo nuevo: partidos en bruto por hora, resúmenes por hora, perfiles y totales por día.
 // 3) Los partidos en bruto de más de N días salen de la web a un archivo (GitHub Releases);
 //    los resúmenes, los perfiles y las estadísticas de carrera se conservan siempre.
@@ -23,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import * as C from '../assets/core.js';
 import { readJSON, readText, list, exists, Writer, hash } from './io.js';
 import { computeAwards } from './awards.js';
+import { client } from './slapapi.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -144,6 +148,7 @@ function summaryOf(m, key) {
   const o = {
     i: m.id, k: key, t: m.t, y: m.type, r: m.region, a: m.arena, e: m.endReason, o: m.ot ? 1 : 0,
     s: [m.score.home, m.score.away], w: m.winner === 'home' ? 0 : m.winner === 'away' ? 1 : -1, v: m.mvp, f: m.format,
+    ...(m.cl ? { cl: m.cl } : {}),   // clubes: [[id, siglas, nombre, versión del escudo] o 0 (local), lo mismo (visitante)]
     p: m.players.map((p) => [p.pid, p.name, p.team === 'home' ? 0 : 1, p.rating, p.st.goals || 0, p.st.assists || 0, p.rk || '', p.rkApprox ? 1 : 0,
       p.st.shots || 0, p.st.saves || 0, p.st.passes || 0, p.st.score || 0, p.st.takeaways || 0, p.st.blocks || 0,
       p.st.turnovers || 0, Math.round(p.st.possession_time_sec || 0), p.st.faceoffs_won || 0, p.st.faceoffs_lost || 0, p.st.post_hits || 0]),
@@ -155,9 +160,13 @@ function summaryOf(m, key) {
   }));
   return o;
 }
+// Clubes que jugaron un partido (API v4.0.0): en bruto se guarda solo lo justo (el dibujo del escudo ocupa mucho)
+const clubMini = (c) => (c && Number(c.id) > 0 ? { id: Number(c.id), name: String(c.name || '').slice(0, 40), tag: String(c.tag || '').slice(0, 8), logo_version: Number(c.logo_version) || 0 } : null);
+const clubsOf = (raw) => { const l = [clubMini(raw.home_club), clubMini(raw.away_club)]; return l[0] || l[1] ? l.map((c) => (c ? [c.id, c.tag, c.name, c.logo_version] : 0)) : null; };
 function normalizeAt(raw) {
   const m = C.normalize(raw, W);
   if (!m || !m.id) return null;
+  const cl = clubsOf(raw); if (cl) m.cl = cl;
   for (const p of m.players) {
     const ra = players[p.pid] && players[p.pid].rh ? C.rankAt(players[p.pid].rh, m.t) : null;
     p.rk = ra ? ra.rk : ''; p.rkApprox = ra ? ra.approx : false;
@@ -196,10 +205,11 @@ async function ingest(raw, key) {
   for (const [pid, g] of gamesOf(m, key)) if (pid) touch(pid).add.push(g);
   return true;
 }
-// Partido nuevo de slapshot.gg
+// Partido nuevo
 async function addRaw(raw, allowOld) {
   if (!raw || !C.okMatchId(raw.id) || !raw.game_stats || !Array.isArray(raw.game_stats.players)) return false;
   anonRaw(raw);
+  for (const k of ['home_club', 'away_club']) if (k in raw) { const c = clubMini(raw[k]); if (c) raw[k] = c; else delete raw[k]; }
   const key = keyOf(Date.parse(raw.created) || 0);
   if (!allowOld && isArchived(key.slice(0, 10))) return false;   // demasiado antiguo: fuera de la ventana
   const s = await rawShard(key);
@@ -223,7 +233,7 @@ Object.entries(players).filter(([, p]) => p.mmr != null && !p.gone).sort((a, b) 
 // jugar (recorre cientos de miles de partidos). Activo = con un partido en los últimos ACTIVE_DAYS días (por defecto 14).
 // Quien vuelve a jugar reaparece solo, en los partidos de los activos. Ni los seguidos ni los de más MMR se libran.
 const ACTIVE = Math.max(1, Number(process.env.ACTIVE_DAYS || 14)) * D;
-const isActive = (p) => !!(p && p.seen && Date.now() - p.seen < ACTIVE);
+const isActive = (p) => !!(p && ((p.seen && Date.now() - p.seen < ACTIVE) || (p.mq && Date.now() - p.mq < D)));   // mq: visto en la cola (API oficial)
 // Rangos: mientras haya muchos jugadores sin rango consultado, los destacados ceden sitio y el 70-85 % del resto son de rango
 const RANK_WINDOW = ACTIVE;
 const backlog = Object.values(players).filter((p) => !p.rchk && !p.gone && p.seen && NOW - p.seen < RANK_WINDOW).length;
@@ -245,6 +255,8 @@ function historyScore(id, p) {
   if (p.gone && Date.now() - (p.chk || 0) < 30 * D) return -1;
   // nunca revisados: cuentan como si llevaran un rato pendientes (más si jugaron hace poco), sin tapar a los que juegan ahora
   if (!p.chk) { const age = Date.now() - (p.seen || p.found || 0); return (age < D ? 3 : 1.5) * 1e6 + Math.min(p.hits || 0, 50) * 1e4 + (p.mmr || 0); }
+  // estaba en la cola y ya ha dado tiempo a que acabe su partido: va antes que los demás
+  if (p.mq && p.mq > known(p) && Date.now() - p.mq > 7 * MIN) return 5e6 + (p.mmr || 0);
   const over = (Date.now() - known(p)) / interval(id, p);
   if (over < 1) return -1;
   return over * 1e6 + (p.mmr || 0);
@@ -302,6 +314,116 @@ async function get(url) {
   try { return { data: await res.json() }; } catch { return { err: 'badjson', status: res.status }; }
 }
 
+// ---------- API público oficial (v4.0.0) ----------
+let api = null;                                   // null: se lee slapshot.gg
+const GG_OK = process.env.SLAPSHOT_GG_CRAWL !== 'off';
+S.gq = Array.isArray(S.gq) ? S.gq : [];           // partidos vistos en un historial y aún sin pedir: [id, created, intentos]
+// respuesta del cliente con la misma forma que get()
+async function aget(fn) {
+  reqs++;
+  const r = await fn();
+  if (r.ok && r.data && typeof r.data === 'object') return { data: r.data };
+  if (r.status === 404) return { err: 'missing', status: 404 };
+  return { err: 'http', status: r.status };
+}
+const apiBlocked = (r) => r.status === 401 || r.status === 403;
+async function startApi() {
+  if (!process.env.SLAPSHOT_API_KEY || process.env.SLAPSHOT_API_ENV !== 'api' && process.env.CRAWL_STAGING !== '1') return;
+  const real = process.env.SLAPSHOT_API_ENV === 'api';
+  // con datos de prueba (staging) solo se trabaja en una carpeta que ya sea de prueba o esté vacía: nunca sobre los de verdad
+  const cur = await readJSON(path.join(DATA, 'index.json'), null);
+  if (!real && cur && cur.source !== 'staging') { console.log('API oficial: datos de prueba sobre datos reales, no se hace.'); return; }
+  const c = client({ log: (s) => console.log('  · ' + s) });
+  const st = await aget(() => c.status());
+  if (st.err) { console.log(`API oficial: los métodos de la v4.0.0 no responden todavía (${st.status}). Se sigue como antes.`); return; }
+  // la primera vez: que los ID sean los mismos que los de slapshot.gg (mismos nombres en una muestra de jugadores conocidos)
+  if (real && !S.apiOk) {
+    const sample = Object.entries(players).filter(([id, p]) => p.n && p.chk && p.seen && /^\d+$/.test(id)).sort((a, b) => b[1].chk - a[1].chk).slice(0, 60);
+    if (sample.length >= 20) {
+      const r = await aget(() => c.names(sample.map(([id]) => id)));
+      const got = new Map((r.data && r.data.players || []).map((x) => [String(x.game_user_id), x.username]));
+      const same = sample.filter(([id, p]) => got.get(id) === p.n).length;
+      if (same < sample.length * 0.6) { console.log(`::warning::API oficial: solo coinciden ${same} de ${sample.length} nombres con los datos guardados. No se usa hasta revisarlo.`); return; }
+      console.log(`API oficial: coinciden ${same} de ${sample.length} nombres.`);
+    }
+    S.apiOk = NOW;
+  }
+  api = c;
+  // partidos de clubes que faltan (crawler/clubs.js)
+  { const q = new Set(S.gq.map((x) => x[0])); for (const x of await readJSON(path.join(INT, 'want.json'), [])) if (Array.isArray(x) && C.okMatchId(x[0]) && Number(x[1]) > 0 && !q.has(x[0])) S.gq.push([x[0], Number(x[1]), 0]); }
+  // quién está buscando partida: a esos se les mira el historial cuando ya les haya dado tiempo a jugar
+  const q = await aget(() => c.matchmaking());
+  let n = 0;
+  for (const e of (q.data && Array.isArray(q.data.entities) && q.data.entities) || []) for (const x of (e && e.players) || []) {
+    const id = C.pidOf({ game_user_id: x && x.uuid }); if (!id || hidP.has(id)) continue;
+    if (!players[id]) { players[id] = { n: x.username || null, found: Date.now() }; discovered++; }
+    if (Date.now() - (players[id].mq || 0) > 6 * MIN || players[id].mq <= known(players[id])) players[id].mq = Date.now();
+    n++;
+  }
+  console.log(`Partidos del API oficial (${c.env}) · una petición cada ${c.gap} ms · ${n} jugadores en cola`);
+}
+async function haveMatch(id, m) {
+  for (const t of new Set([m.created, m.ended].map((x) => Date.parse(x || '') || 0))) if (t && (await rawShard(keyOf(t))).ids.has(id)) return true;
+  return false;
+}
+// Historial de un jugador: apunta en S.gq los partidos que faltan. Si toda la página es nueva y al jugador ya se le había
+// mirado antes, es que jugó más de 10 partidos desde entonces: se sigue con las páginas anteriores (hasta 6).
+async function apiHistory(pid, p) {
+  const was = p.chk || 0, queued = new Set(S.gq.map((x) => x[0]));
+  let cursor = null, list = [];
+  for (let page = 0; page < 6; page++) {
+    const r = await aget(() => api.matches(pid, cursor));
+    if (r.err) { if (!page) return r; break; }
+    const L = (Array.isArray(r.data.matches) ? r.data.matches : []).filter((m) => m && C.okMatchId(m.id));
+    list = list.concat(L);
+    let fresh = 0;
+    for (const m of L) {
+      const t = Date.parse(m.created || '') || 0;
+      if (!t || isArchived(keyOf(t).slice(0, 10)) || queued.has(m.id) || await haveMatch(m.id, m)) continue;
+      fresh++; queued.add(m.id); S.gq.push([m.id, t, 0]);
+    }
+    cursor = r.data.next_cursor;
+    const oldest = L.length ? Date.parse(L[L.length - 1].created || '') || 0 : 0;
+    if (!cursor || !fresh || fresh < L.length || !was || oldest < was - 30 * MIN || Date.now() - started > BUDGET_MS) break;
+  }
+  return { data: { list } };
+}
+// El API da el MMR máximo de la temporada pero no su rango: se toma el de un jugador conocido con casi ese mismo MMR
+let rkList = null;
+function rankNear(mmr) {
+  rkList = rkList || Object.values(players).filter((x) => x.mmr != null && x.rk && x.rchk && Date.now() - x.rchk < 14 * D);
+  let best = null, d = 16; for (const x of rkList) { const e = Math.abs(x.mmr - mmr); if (e < d) { d = e; best = x.rk; } }
+  return best;
+}
+// Ficha de un jugador: rango, nivel, título y club en una petición; las temporadas, aparte y una vez por semana
+async function apiProfile(pid, p) {
+  const r = await aget(() => api.player(pid));
+  if (r.err) return r;
+  const d = r.data, k = d.ranked || {}, o = { username: d.username, is_premium: d.is_premium, season: k.season, matches_played: k.matches_played };
+  if (k.rating != null && k.rank && k.rank.key && k.rank.key !== 'UNRANKED') { o.rating = k.rating; o.rank = k.rank; }
+  if (o.season && p.season && o.season !== p.season) { delete p.peak; delete p.prk; delete p.prank; delete p.ssAt; }
+  if (d.level != null) p.lv = Number(d.level) || 0;
+  if (d.member_since) p.ms = Date.parse(d.member_since) || undefined;
+  if (d.title && d.title.title) p.ti = [String(d.title.title).slice(0, 40), /^#[0-9a-f]{6}$/i.test(d.title.color || '') ? d.title.color : '']; else delete p.ti;
+  const c = d.club && clubMini(d.club.club); if (c) p.cl = [c.id, c.tag, c.name, c.logo_version, String(d.club.role || '')]; else delete p.cl;
+  if (!p.ssAt || Date.now() - p.ssAt > 7 * D) {
+    const s = await aget(() => api.seasons(pid));
+    if (!s.err && Array.isArray(s.data.seasons)) {
+      p.ssAt = Date.now();
+      p.ss = s.data.seasons.slice(-12).map((x) => [String(x.season).slice(0, 20), Number(x.matches_played) || 0, x.highest_rating != null ? Number(x.highest_rating) : null]);
+      const now = s.data.seasons.find((x) => x.is_current);
+      if (now && now.highest_rating != null) o.highest_rating = Number(now.highest_rating);
+    }
+  }
+  if (o.rating != null) {
+    const best = Math.max(o.highest_rating || 0, p.peak || 0, Number(o.rating));
+    if (Number(o.rating) >= best) o.highest_rank = o.rank;
+    else if (!p.prk || best !== p.peak) { const k = rankNear(best); if (k) o.highest_rank = { key: k, name: (C.parseRank(k) || {}).name || '' }; }
+    o.highest_rating = best;
+  }
+  return { data: o };
+}
+
 // Migración: los partidos del formato anterior entran como nuevos
 let migrated = 0;
 if (legacy) {
@@ -311,6 +433,28 @@ if (legacy) {
 
 let newMatches = 0, checked = 0, rankedChecked = 0, discovered = 0, prioChecked = 0, prioMatches = 0;
 const featuredNew = [];   // partidos nuevos de destacados en esta pasada
+await startApi();
+if (!api && !GG_OK) { console.log('Sin origen de datos: slapshot.gg está apagado y el API oficial no responde. No se toca nada.'); process.exit(0); }
+const srcName = api ? 'el API oficial' : 'slapshot.gg';
+// quién jugó un partido (del historial o completo): los nuevos se apuntan y a todos se les anota cuándo han jugado
+function seePlayers(plist, t) {
+  for (const pl of plist) {
+    const pid = C.pidOf(pl); if (!pid || hidP.has(pid)) continue;
+    let q = players[pid];
+    if (!q) { q = players[pid] = { n: pl.username || null, found: Date.now() }; discovered++; }
+    if (pl.username && (api || !q.chk) && t >= (q.seen || 0)) q.n = pl.username;
+    if (t > (q.seen || 0)) q.seen = t;
+    if (t > (q.cov || 0)) q.cov = t;
+  }
+}
+async function takeMatch(m) {
+  const plist = Array.isArray(m.game_stats.players) ? m.game_stats.players : [];
+  if (!await addRaw(m)) return false;
+  newMatches++;
+  for (const pl of plist) { const id = C.pidOf(pl); const q = id ? players[id] : null; if (q) q.hits = (q.hits || 0) + 1; }
+  if (plist.some((pl) => prio.has(C.pidOf(pl)))) { prioMatches++; featuredNew.push(String(m.id)); }
+  return true;
+}
 // ---------- EURO Cups: sus partidos, por su ID ----------
 // crawler/eurocups.js deja en data/eurocups.json los partidos de torneo que aún no están en SlapScore (pend). Se piden
 // uno a uno a slapshot.gg (/api/game/matches/<id>), como mucho EC_PER_PASS por pasada y en el primer tercio del tiempo;
@@ -328,10 +472,10 @@ let ecFetched = 0;
     if (ecFetched >= EC_MAX || Date.now() - started > BUDGET_MS / 3 || reqs >= MAX_REQ || blocked) break;
     if ((S.ec[uid] || 0) >= 3 || NOW - ms < 10 * 60_000 || isArchived(keyOf(ms).slice(0, 10))) continue;
     S.ec[uid] = (S.ec[uid] || 0) + 1;
-    const r = await get(MATCH_API + encodeURIComponent(uid));
+    const r = api ? await aget(() => api.game(uid)) : await get(MATCH_API + encodeURIComponent(uid));
     if (r.err) {
       console.log(`  eurocups ${uid}: ${r.err} ${r.status || ''}`);
-      if (r.status === 403 || r.status === 503 || r.err === 'notjson') { blocked = `slapshot.gg respondió ${r.status || r.err}`; break; }
+      if (api ? apiBlocked(r) : r.status === 403 || r.status === 503 || r.err === 'notjson') { blocked = `${srcName} respondió ${r.status || r.err}`; break; }
       continue;
     }
     if (await addRaw(r.data, false)) { ecFetched++; newMatches++; delete S.ec[uid]; }
@@ -339,6 +483,22 @@ let ecFetched = 0;
   if (pend.length) console.log(`EURO Cups: ${ecFetched} partidos de torneo bajados (${pend.length} pendientes)`);
 }
 while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
+  // 0) API oficial: los partidos completos que faltan van antes que mirar más historiales
+  if (api && S.gq.length) {
+    const it = S.gq.shift();
+    if (isArchived(keyOf(it[1]).slice(0, 10)) || (await rawShard(keyOf(it[1]))).ids.has(it[0])) continue;
+    const r = await aget(() => api.game(it[0]));
+    if (r.err) {
+      console.log(`  partido ${it[0]}: ${r.err} ${r.status || ''}`);
+      if (++it[2] < 4) S.gq.push(it);
+      if (apiBlocked(r)) { blocked = `${srcName} respondió ${r.status}`; break; }
+      if (r.err !== 'missing' && ++fails >= 5) { blocked = 'demasiados errores seguidos'; break; }
+      continue;
+    }
+    fails = 0; ok++;
+    if (r.data.game_stats) await takeMatch(r.data);
+    continue;
+  }
   // 1) destacados que toca revisar (seguidos siempre; el resto, sin pasar del 60 %)
   // 2) rangos e historiales del resto, a partes
   let id = null, kind = 'history';
@@ -353,12 +513,12 @@ while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
   if (!id) break;
   const p = players[id];
   if (!isActive(p)) { console.log(`  ${id}: no está activo, no se pide`); break; }
-  const r = await get(API + encodeURIComponent(id) + (kind === 'ranked' ? '/ranked' : ''));
+  const r = api ? await (kind === 'ranked' ? apiProfile(id, p) : apiHistory(id, p)) : await get(API + encodeURIComponent(id) + (kind === 'ranked' ? '/ranked' : ''));
   if (r.err) {
     console.log(`  ${kind} ${id}: ${r.err} ${r.status || ''}`);
     if (r.err === 'rate') continue;
     if (r.err === 'missing') { if (kind === 'history') { p.chk = Date.now(); p.gone = true; } else { p.rchk = Date.now(); p.unr = true; } continue; }
-    if (r.status === 403 || r.status === 503 || r.err === 'notjson') { blocked = `slapshot.gg respondió ${r.status || r.err}`; break; }
+    if (api ? apiBlocked(r) : r.status === 403 || r.status === 503 || r.err === 'notjson') { blocked = `${srcName} respondió ${r.status || r.err}`; break; }
     if (kind === 'history') p.chk = Date.now(); else p.rchk = Date.now();
     if (++fails >= 5) { blocked = 'demasiados errores seguidos'; break; }
     continue;
@@ -368,7 +528,8 @@ while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
   if (kind === 'ranked') {
     rankedChecked++;
     p.rchk = Date.now();
-    const before = JSON.stringify([p.mmr, p.rk, p.peak, p.prk, p.season, p.rmp, p.unr]);
+    const sig = () => JSON.stringify([p.mmr, p.rk, p.peak, p.prk, p.season, p.rmp, p.unr, p.lv, p.ti, p.cl, p.ss, p.n]), before = sig();
+    if (api && d.username) p.n = d.username;
     if (d.rating != null && d.rank && d.rank.key) {
       p.mmr = Number(d.rating); p.rk = d.rank.key; p.rank = d.rank.name; delete p.unr;
       snapshot(id, p, p.mmr, p.rk, Date.now());
@@ -377,31 +538,21 @@ while (Date.now() - started < BUDGET_MS && reqs < MAX_REQ && !blocked) {
     if (d.highest_rank && d.highest_rank.key) { p.prk = d.highest_rank.key; p.prank = d.highest_rank.name; }
     if (d.season) p.season = d.season;
     if (d.matches_played != null) p.rmp = Number(d.matches_played);
-    if (JSON.stringify([p.mmr, p.rk, p.peak, p.prk, p.season, p.rmp, p.unr]) !== before) touch(id);
+    if (sig() !== before) touch(id);
     continue;
   }
   checked++;
   p.chk = Date.now(); delete p.gone;
   if (d.username && d.username !== p.n) { p.n = d.username; touch(id); }
   if (d.is_premium != null) p.prem = !!d.is_premium;
+  for (const m of d.list || []) seePlayers(Array.isArray(m.players) ? m.players : [], Date.parse(m.ended || m.created) || 0);   // API oficial
   for (const m of d.match_history || []) {
     if (!m || !m.id || !m.game_stats) continue;
     anonRaw(m);
     const t = Date.parse(m.created) || 0;
     const plist = Array.isArray(m.game_stats.players) ? m.game_stats.players : [];
-    for (const pl of plist) {
-      const pid = C.pidOf(pl); if (!pid) continue;
-      let q = players[pid];
-      if (!q) { q = players[pid] = { n: pl.username || null, found: Date.now() }; discovered++; }
-      if (pl.username && !q.chk && t >= (q.seen || 0)) q.n = pl.username;
-      if (t > (q.seen || 0)) q.seen = t;
-      if (t > (q.cov || 0)) q.cov = t;
-    }
-    if (await addRaw(m)) {
-      newMatches++;
-      for (const pl of plist) { const id = C.pidOf(pl); const q = id ? players[id] : null; if (q) q.hits = (q.hits || 0) + 1; }
-      if (plist.some((pl) => prio.has(C.pidOf(pl)))) { prioMatches++; featuredNew.push(String(m.id)); }
-    }
+    seePlayers(plist, t);
+    await takeMatch(m);
   }
 }
 const crawlMs = Date.now() - started;
@@ -496,6 +647,7 @@ async function placeGroup(group) {
     return;
   }
   const m = C.mergePeriods(group, W); if (!m || !m.id) return;
+  { const cl = clubsOf(group[group.length - 1]); if (cl) m.cl = cl; }
   rankUp(m);
   const day = rkey.slice(0, 10), ch = await chunk(day, await chunkId(rkey));
   const sum = summaryOf(m, rkey), i = ch.list.findIndex((e) => e.i === m.id);
@@ -791,7 +943,7 @@ lap('totals');
 const meta = (pid) => {
   const s = players[pid] || {};
   const o = {};
-  for (const k of ['rk', 'rank', 'mmr', 'prk', 'prank', 'peak', 'season', 'rmp', 'unr']) if (s[k] != null) o[k] = s[k];
+  for (const k of ['rk', 'rank', 'mmr', 'prk', 'prank', 'peak', 'season', 'rmp', 'unr', 'lv', 'ms', 'ti', 'cl', 'ss']) if (s[k] != null) o[k] = s[k];
   o.rh = s.rh || [];
   return o;
 };
@@ -1046,7 +1198,7 @@ const repo = process.env.GITHUB_REPOSITORY || 'mansowtcg/slapscore';
   await fs.writeFile(path.join(DATA, 'events.json'), JSON.stringify({ v: 1, at: new Date(NOW).toISOString(), m: evM, r: evR }));
 }
 await fs.writeFile(path.join(DATA, 'index.json'), JSON.stringify({
-  updated: nowIso, source: 'slapshot.gg', v: 3, retain: RETAIN,
+  updated: nowIso, source: api ? (api.env === 'api' ? 'api' : 'staging') : 'slapshot.gg', v: 3, retain: RETAIN,
   archive: { repo, tag: 'archivo-', file: 'partidos-' },
   files: verOf,
   featured: [...prio].filter((id) => players[id] && (players[id].mmr != null || seedSet.has(id))),
@@ -1064,6 +1216,7 @@ await fs.writeFile(path.join(DATA, 'index.json'), JSON.stringify({
   lastRun, runs, days: dayList,
 }));
 
+console.log(`Origen: ${srcName}${api ? ` · partidos pendientes de pedir: ${S.gq.length}` : ''}`);
 console.log(`Peticiones: ${reqs} (${ok} correctas) · perfiles: ${checked} · rangos: ${rankedChecked}`);
 console.log(`Partidos nuevos: ${newMatches}${migrated ? ` · migrados: ${migrated}` : ''} · total: ${totalMatches} (${stored} en bruto) · jugadores: ${searchIds.length} con partidos (${pubIds.length} en públicas), ${Object.keys(players).length} conocidos (${discovered} nuevos)`);
 console.log(`Archivos escritos: ${out.files} (${Math.round(out.bytes / 1024)} KB) · borrados: ${out.removed} · perfiles: ${profiles} · días archivados: ${archivedNow.join(', ') || 'ninguno'}`);

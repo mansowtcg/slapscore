@@ -10,6 +10,9 @@ on:
       players:
         description: 'IDs de jugadores (como mucho 3, separados por comas)'
         default: '1545491,10'
+      full:
+        description: '1: además, una pasada de prueba del robot (partidos y clubes) en una carpeta temporal'
+        default: '0'
 
 permissions:
   contents: read
@@ -21,7 +24,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -35,3 +38,20 @@ jobs:
           SLAPSHOT_API_ENV: ${{ github.event.inputs.env }}
           PLAYER_IDS: ${{ github.event.inputs.players }}
         run: node crawler/api-check.js
+      - name: Pasada de prueba
+        if: github.event.inputs.full == '1'
+        env:
+          SLAPSHOT_API_KEY: ${{ secrets.SLAPSHOT_API_KEY }}
+          SLAPSHOT_API_ENV: ${{ github.event.inputs.env }}
+          CRAWL_STAGING: '1'
+          SLAPSHOT_GG_CRAWL: 'off'
+          PLAYER_IDS: ${{ github.event.inputs.players }}
+          TIME_BUDGET_MS: '150000'
+          CLUBS_REQUESTS: '60'
+        run: |
+          export DATA_DIR="$RUNNER_TEMP/prueba" SETTINGS_FILE="$RUNNER_TEMP/ajustes.json"
+          mkdir -p "$DATA_DIR/_int"
+          node -e 'const ids=(process.env.PLAYER_IDS||"").split(/[^0-9]+/).filter(Boolean),fs=require("fs"),z=require("zlib"),n=Date.now();fs.writeFileSync(process.env.SETTINGS_FILE,JSON.stringify({seeds:ids}));fs.writeFileSync(process.env.DATA_DIR+"/_int/state.json.gz",z.gzipSync(JSON.stringify({v:3,players:Object.fromEntries(ids.map(i=>[i,{n:null,found:n,seen:n-6e5}])),hid:{},days:{},wHash:null})))'
+          node crawler/crawl.js
+          node crawler/clubs.js
+          node -e 'const fs=require("fs"),z=require("zlib"),p=require("path"),D=process.env.DATA_DIR,r=f=>JSON.parse(z.gunzipSync(fs.readFileSync(f)));const w=d=>fs.existsSync(d)?fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?w(p.join(d,e.name)):[p.join(d,e.name)]):[];const S=r(D+"/_int/state.json.gz");for(const i of (process.env.PLAYER_IDS||"").split(","))console.log("jugador",i,JSON.stringify(S.players[i]));const full=w(D+"/full");console.log("horas con partidos",full.length);if(full[0]){const m=r(full.at(-1))[0];console.log("partido en bruto",JSON.stringify(m).slice(0,1500))}const d=w(D+"/days").filter(f=>f.endsWith(".gz"));if(d[0])console.log("resumen",JSON.stringify(r(d.at(-1))[0]).slice(0,600));const c=w(D+"/_int/staging/club");if(c[0])console.log("club",JSON.stringify(r(c[0])).slice(0,1200))'

@@ -12,6 +12,7 @@ export const PAGES = {
   premios: { en: 'awards', es: 'premios', fr: 'recompenses', de: 'auszeichnungen', pt: 'premios', tr: 'oduller', pl: 'nagrody' },
   juegos: { en: 'games', es: 'minijuegos', fr: 'mini-jeux', de: 'minispiele', pt: 'minijogos', tr: 'oyunlar', pl: 'minigry' },
   tienda: { en: 'shop', es: 'tienda', fr: 'boutique', de: 'shop', pt: 'loja', tr: 'magaza', pl: 'sklep' },
+  clubes: { en: 'clubs', es: 'clubes', fr: 'clubs', de: 'clubs', pt: 'clubes', tr: 'kulupler', pl: 'kluby' },
   resumen: { en: 'daily', es: 'resumen-diario', fr: 'recap-du-jour', de: 'tagesrueckblick', pt: 'resumo-do-dia', tr: 'gunluk-ozet', pl: 'podsumowanie-dnia' },
   eusl: { en: 'eusl', es: 'eusl', fr: 'eusl', de: 'eusl', pt: 'eusl', tr: 'eusl', pl: 'eusl' },
   eurocups: { en: 'euro-cups', es: 'euro-cups', fr: 'euro-cups', de: 'euro-cups', pt: 'euro-cups', tr: 'euro-cups', pl: 'euro-cups' },
@@ -19,14 +20,15 @@ export const PAGES = {
   novedades: { en: 'whats-new', es: 'novedades', fr: 'nouveautes', de: 'neuigkeiten', pt: 'novidades', tr: 'yenilikler', pl: 'nowosci' },
   legal: { en: 'legal', es: 'aviso-legal', fr: 'mentions-legales', de: 'impressum', pt: 'aviso-legal', tr: 'yasal', pl: 'nota-prawna' },
 };
-// páginas con un dato detrás: jugador, partido, día y comparación
+// páginas con un dato detrás: jugador, partido, día, club y comparación
 export const PARAM = {
   j: { en: 'player', es: 'jugador', fr: 'joueur', de: 'spieler', pt: 'jogador', tr: 'oyuncu', pl: 'gracz' },
   m: { en: 'match', es: 'partido', fr: 'match', de: 'spiel', pt: 'partida', tr: 'mac', pl: 'mecz' },
   d: { en: 'matches', es: 'partidos', fr: 'matchs', de: 'spiele', pt: 'partidas', tr: 'maclar', pl: 'mecze' },
+  c: { en: 'club', es: 'club', fr: 'club', de: 'club', pt: 'clube', tr: 'kulup', pl: 'klub' },
   cmp: { en: 'compare', es: 'comparar', fr: 'comparer', de: 'vergleich', pt: 'comparar', tr: 'karsilastir', pl: 'porownaj' },
 };
-const VALID = { j: /^\d{1,12}$/, m: /^\d{10}-[0-9a-zA-Z-]{8,64}$/, d: /^\d{4}-\d{2}-\d{2}$/, cmp: /^\d{1,12}(-\d{1,12})?$/ };
+const VALID = { j: /^\d{1,12}$/, m: /^\d{10}-[0-9a-zA-Z-]{8,64}$/, d: /^\d{4}-\d{2}-\d{2}$/, c: /^\d{1,9}$/, cmp: /^\d{1,12}(-\d{1,12})?$/ };
 // sin traducir: el panel de administrador y su entrada (que no se enlaza en ningún sitio)
 export const FIXED = ['admin', 'entrada-ibai'];
 // nombres antiguos o en otro idioma que también valen
@@ -39,7 +41,7 @@ export function pathFor(key, lang = 'en') {
   if (!h || h === 'partidos' || h === 'matches') return '/';
   const p = PAGES[h]; if (p) return '/' + (p[lang] || p.en);
   if (FIXED.includes(h)) return '/' + h;
-  const m = /^(cmp|j|m|d)-(.+)$/.exec(h);
+  const m = /^(cmp|j|m|d|c)-(.+)$/.exec(h);
   if (m && VALID[m[1]].test(m[2])) return `/${PARAM[m[1]][lang] || PARAM[m[1]].en}/${m[2]}`;
   return null;
 }

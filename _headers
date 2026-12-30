@@ -4,7 +4,7 @@
 # Si cambias el script del tema en index.html, recalcula su huella. 'wasm-unsafe-eval' deja compilar WebAssembly
 # (el recorte de la skin en las cartas); no permite eval de JavaScript.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-RAH9JvFkIpeolsN6W5O8TJC2ti9+1dDTtyzmLbyKfqM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.eusl.gg https://eusl.gg; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-RAH9JvFkIpeolsN6W5O8TJC2ti9+1dDTtyzmLbyKfqM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.eusl.gg https://eusl.gg https://api.slapshot.gg; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
