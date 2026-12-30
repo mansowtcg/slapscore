@@ -606,6 +606,8 @@ function setNav(view) {
   $$('[data-nav]').forEach((a) => (a.getAttribute('data-nav') === k || (a.dataset.also || '').split(',').includes(k)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const tt = { player: '', match: '', matches: '', jugadores: 'Jugadores', rankings: 'Rankings', records: 'Récords', premios: 'Premios', resumen: 'Resumen del día', juegos: 'Minijuegos', racha: 'En racha', novedades: 'Novedades', eusl: 'EUSL', eurocups: 'EURO Cups', notas: 'Cómo puntuamos', compare: 'Comparar jugadores', admin: 'Administrador', legal: 'Aviso legal y privacidad', tienda: 'Tienda' }[view];
   document.title = tt ? `${t(tt)} · SlapScore` : 'SlapScore · Slapshot: Rebound stats';
+  // la portada sirve para todas las direcciones: la dirección buena (para los buscadores) es la que está abierta
+  const can = $('link[rel="canonical"]'); if (can) can.href = 'https://slapscore.app' + location.pathname;
 }
 let lastPath = null, lastHash = curHash() || '#', lastView = '';
 const SCROLL = new Map(), STACK = [lastHash];

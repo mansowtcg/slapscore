@@ -8,7 +8,10 @@ workers_dev = false   # solo slapscore.app y www.slapscore.app (dominios del Wor
 [assets]
 directory = "./_site"
 binding = "ASSETS"
-not_found_handling = "none"
+# Las direcciones que no son un archivo (/players, /player/123...) sirven la portada como archivo cuando las abre un
+# navegador (cabecera Sec-Fetch-Mode: navigate): no gastan cupo y siguen funcionando aunque se agote. Al Worker solo llegan
+# los robots (Google, Discord...), que son los que necesitan el título y la imagen de cada página, y /api/.
+not_found_handling = "single-page-application"
 
 [vars]
 GH_REPO = "mansowtcg/slapscore"

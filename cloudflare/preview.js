@@ -115,13 +115,14 @@ export async function matchMeta(env, d, hh, id) {
 }
 
 // Cambia las etiquetas de la portada por las de esta página (solo las que ya existen en index.html)
+// Los textos se ponen con funciones y no con «$1…»: un nombre de jugador con «$&» o «$'» metería trozos de la página dentro.
 export function withMeta(html, m) {
   const t = escAttr(tidy(m.title, 200) + ' — SlapScore'), d = escAttr(tidy(m.desc, 600)), u = escAttr(m.url);
-  const set = (attr, key, val) => { html = html.replace(new RegExp(`(<meta ${attr}="${key}" content=")[^"]*(")`), `$1${val}$2`); };
-  html = html.replace(/<title>[^<]*<\/title>/, `<title>${m.seo ? escAttr(tidy(m.seo, 200)) : t}</title>`);
+  const set = (attr, key, val) => { html = html.replace(new RegExp(`(<meta ${attr}="${key}" content=")[^"]*(")`), (_, a, b) => a + val + b); };
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${m.seo ? escAttr(tidy(m.seo, 200)) : t}</title>`);
   set('name', 'description', d);
   set('property', 'og:title', t); set('property', 'og:description', d); set('property', 'og:url', u);
-  html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${u}$2`);
+  html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, (_, a, b) => a + u + b);
   if (m.image) {
     set('property', 'og:image', escAttr(m.image));
     html = html.replace(/<meta property="og:image:width"[^>]*>/, '').replace(/<meta property="og:image:height"[^>]*>/, '');
@@ -146,9 +147,9 @@ export async function preview(request, env, ctx, path) {
   // cada página existe en 5 idiomas: la dirección abierta es la buena (canonical) y se enlazan las demás (hreflang)
   if (p && p.key !== 'admin' && p.key !== 'entrada-ibai' && pathFor(p.key, 'en')) {
     const lang = langOfPath(path) || 'en', alt = (l) => SITE + pathFor(p.key, l);
-    html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${escAttr(alt(lang))}$2`).replace(/<html lang="[a-z]+"/, `<html lang="${lang}"`);
+    html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, (_, a, b) => a + escAttr(alt(lang)) + b).replace(/<html lang="[a-z]+"/, `<html lang="${lang}"`);
     const links = ['en', 'es', 'fr', 'de', 'pt', 'tr', 'pl'].map((l) => `<link rel="alternate" hreflang="${l}" href="${escAttr(alt(l))}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${escAttr(alt('en'))}">`;
-    html = html.replace('</head>', links + '</head>');
+    html = html.replace('</head>', () => links + '</head>');
   }
   // el panel de administrador, las direcciones que no existen y los jugadores o partidos que no están no salen en los buscadores
   if (!p || p.key === 'admin' || p.key === 'entrada-ibai' || (!m && (p.kind === 'player' || p.kind === 'match'))) html = html.replace('</head>', '<meta name="robots" content="noindex"></head>');

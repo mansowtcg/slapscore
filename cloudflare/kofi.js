@@ -7,6 +7,7 @@
 // Se guarda lo justo para eso: nombre que muestra Ko-fi, importe, tipo, mensaje y fecha (no el email). Se borra a los 2 años.
 
 import { keyFor } from '../assets/routes.js';
+import { readText } from './body.js';
 
 const CONF = 'sys:kofi', SUPS = 'sys:supporters', LAST = 'sys:kofi-last';
 const KEEP_S = 2 * 365 * 86400;
@@ -38,7 +39,9 @@ async function setSupporters(KV, list) { await KV.put(SUPS, JSON.stringify([...n
 
 // Para el panel: cuándo llegó el último aviso bueno de Ko-fi y cuándo el último rechazado por la clave (así se ve si
 // Ko-fi está mandando algo). Los rechazados se apuntan como mucho cada 10 minutos; no se guarda nada de su contenido.
+let badSeen = 0;   // también en la memoria: el KV tarda un minuto en enterarse y solo deja 1.000 escrituras al día
 async function mark(KV, ok) {
+  if (!ok) { if (Date.now() - badSeen < 600000) return; badSeen = Date.now(); }
   try {
     let l = {}; try { l = JSON.parse((await KV.get(LAST)) || '{}') || {}; } catch {}
     const now = Date.now();
@@ -52,7 +55,7 @@ export async function webhook(request, env, exists) {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   if (!KV) return new Response('unavailable', { status: 503 });
   if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return new Response('too big', { status: 413 });
-  const raw = (await request.text()).slice(0, MAX_BODY);
+  let raw; try { raw = await readText(request, MAX_BODY); } catch { return new Response('too big', { status: 413 }); }
   let d = null;
   try { const f = new URLSearchParams(raw).get('data'); d = JSON.parse(f != null ? f : raw); } catch {}
   if (!d || typeof d !== 'object') return new Response('bad request', { status: 400 });
@@ -93,7 +96,7 @@ export async function admin(request, env, path, exists) {
     return out({ configured: !!conf.hash, since: conf.at || 0, items, supporters: await getSupporters(KV), last: { okAt: Number(last.okAt) || 0, badAt: Number(last.badAt) || 0 } });
   }
   if (request.method !== 'POST') return out({ error: 'method' }, 405);
-  let b = null; try { b = JSON.parse((await request.text()).slice(0, 4096)); } catch {}
+  let b = null; try { b = JSON.parse(await readText(request, 4096)); } catch {}
   if (!b || typeof b !== 'object') return out({ error: 'bad' }, 400);
   if (path === '/api/kofi/token') {
     const tk = String(b.token || '').trim();

@@ -25,8 +25,9 @@ import { Push } from './push.js';
 import { interactions as discordBot } from './bot.js';
 import { embed } from './embed.js';
 import { findPlayers, profile, summary, ratingText, SITE } from './lookup.js';
-import { pathFor } from '../assets/routes.js';
+import { ROBOTS, sitemapXml } from './seo.js';
 import { gzJSON } from './preview.js';
+import { readText } from './body.js';
 export { Stats, Push };
 
 const TYPES = new Set(['idea', 'bug', 'other']);
@@ -57,28 +58,40 @@ const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u0
 const ipKey = (ip) => (String(ip).includes(':') ? String(ip).toLowerCase().split(':').slice(0, 4).join(':') : String(ip));
 const MAX_BODY = 8192;
 const tooBig = (request) => Number(request.headers.get('content-length') || 0) > MAX_BODY;
+// Con not_found_handling = single-page-application, un archivo que no existe devuelve la portada (200). Aquí, lo que tiene
+// nombre de archivo y vuelve como página es un 404: si no, la web guardaría HTML creyendo que son datos.
+const strict = (A) => ({ fetch: async (req, init) => {
+  const r = await A.fetch(req, init), p = new URL(typeof req === 'string' ? req : req.url).pathname;
+  if (r.ok && /\.[a-z0-9]{1,8}$/i.test(p) && !/\.html$/i.test(p) && /^text\/html/i.test(r.headers.get('content-type') || '')) return new Response(null, { status: 404 });
+  return r;
+} });
 const failCache = new Map();   // tokens rechazados hace poco: no se vuelve a preguntar a GitHub en 1 minuto
+const failIp = new Map();   // conexión -> [intentos fallidos, desde]: tras 10 en 10 minutos no se le pregunta más a GitHub
+const GH_TOKEN = /^(?:(?:gh[pousr]_|github_pat_)[\w.-]{20,280}|[0-9a-f]{40})$/;
 
 // ¿Es este token de GitHub de alguien que puede escribir en el repositorio?
 async function isAdmin(request, env) {
   const m = /^Bearer\s+(\S{20,300})$/.exec(request.headers.get('authorization') || '');
-  if (!m || !env.GH_REPO) return false;
+  if (!m || !env.GH_REPO || !GH_TOKEN.test(m[1])) return false;   // lo que no tiene forma de token de GitHub, ni se pregunta
   const key = await sha(m[1]);
   const until = adminCache.get(key);
   if (until && until > Date.now()) return true;
   const failed = failCache.get(key);
   if (failed && failed > Date.now()) return false;
+  const ip = ipKey(request.headers.get('cf-connecting-ip') || ''), fw = failIp.get(ip), tries = fw && Date.now() - fw[1] < 600_000 ? fw : null;
+  if (tries && tries[0] >= 10) return false;
+  const fail = () => { failCache.set(key, Date.now() + 60_000); if (failCache.size > 500) failCache.clear(); if (tries) tries[0]++; else failIp.set(ip, [1, Date.now()]); if (failIp.size > 5000) failIp.clear(); return false; };
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}`, {
     headers: { authorization: `Bearer ${m[1]}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'slapscore-feedback' },
   }).catch(() => null);
-  if (!r || !r.ok) return false;
+  if (!r) return false;
+  if (!r.ok) return r.status === 401 || r.status === 404 ? fail() : false;
   const j = await r.json().catch(() => null);
   const ok = !!(j && j.permissions && (j.permissions.push || j.permissions.admin));
-  if (ok) adminCache.set(key, Date.now() + 5 * 60_000);
-  else failCache.set(key, Date.now() + 60_000);
+  if (!ok) return fail();
+  adminCache.set(key, Date.now() + 5 * 60_000);
   if (adminCache.size > 50) adminCache.delete(adminCache.keys().next().value);
-  if (failCache.size > 500) failCache.clear();
-  return ok;
+  return true;
 }
 
 async function feedback(request, env, path) {
@@ -99,7 +112,7 @@ async function feedback(request, env, path) {
     if (!allowedOrigin(request, env)) return json({ error: 'origin' }, 403, request, env);
     if (tooBig(request)) return json({ error: 'bad' }, 413, request, env);
     let b;
-    try { b = JSON.parse((await request.text()).slice(0, MAX_BODY)); } catch { return json({ error: 'bad' }, 400, request, env); }
+    try { b = JSON.parse(await readText(request, MAX_BODY)); } catch { return json({ error: 'bad' }, 400, request, env); }
     if (!b || typeof b !== 'object') return json({ error: 'bad' }, 400, request, env);
     if (b.website) return json({ ok: true }, 200, request, env);   // campo trampa: solo lo rellenan los robots
     const type = TYPES.has(b.type) ? b.type : 'other';
@@ -178,7 +191,7 @@ async function visit(request, env, ctx) {
   const ua = request.headers.get('user-agent') || '';
   if (!env.STATS || !ua || BOT.test(ua) || tooBig(request)) return new Response(null, { status: 204, headers: h });
   let b = null;
-  try { b = JSON.parse((await request.text()).slice(0, 4000)); } catch {}
+  try { b = JSON.parse(await readText(request, 4000)); } catch {}
   const ip = request.headers.get('cf-connecting-ip') || '';
   const list = cleanBatch(b, { ip, ua, cc: request.cf && request.cf.country });
   for (const d of list) d.rk = ipKey(ip);   // solo para el límite por conexión (no se guarda)
@@ -212,7 +225,7 @@ async function alerts(request, env, path) {
   if (request.method === 'GET' && path === '/api/alerts') return json(view(s), 200, request, env);
   if (request.method !== 'POST' || tooBig(request)) return json({ error: 'method' }, 405, request, env);
   if (path === '/api/alerts') {
-    let b = null; try { b = JSON.parse(await request.text()); } catch {}
+    let b = null; try { b = JSON.parse(await readText(request, MAX_BODY)); } catch {}
     const email = clean(b && b.email, 254).toLowerCase();
     if (email && !okEmail(email)) return json({ error: 'email' }, 400, request, env);
     s.email = email; s.err = '';
@@ -242,9 +255,9 @@ async function push(request, env, path) {
   if (!op || request.method !== 'POST') return json({ error: 'not found' }, 404, request, env);
   if (!allowedOrigin(request, env)) return json({ error: 'origin' }, 403, request, env);
   if (Number(request.headers.get('content-length') || 0) > 8192) return json({ error: 'bad' }, 413, request, env);
-  let b = null; try { b = JSON.parse((await request.text()).slice(0, 8192)); } catch {}
+  let b = null; try { b = JSON.parse(await readText(request, MAX_BODY)); } catch {}
   if (!b || typeof b !== 'object') return json({ error: 'bad' }, 400, request, env);
-  const body = op === '/sub' ? { sub: b.sub, ids: b.ids, wish: b.wish, lang: b.lang, ip: ipKey(request.headers.get('cf-connecting-ip') || '') } : { endpoint: b.endpoint };
+  const body = op === '/sub' ? { sub: b.sub, ids: b.ids, wish: b.wish, lang: b.lang, ip: ipKey(request.headers.get('cf-connecting-ip') || '') } : { endpoint: b.endpoint, ip: ipKey(request.headers.get('cf-connecting-ip') || '') };
   const r = await pushStub(env).fetch('https://push' + op, { method: 'POST', body: JSON.stringify(body) });
   return json(await r.json().catch(() => ({})), r.status, request, env);
 }
@@ -295,7 +308,7 @@ async function ovLinks(request, env, path) {
     if (!['POST', 'PUT', 'DELETE'].includes(request.method) || (request.method === 'POST') !== (path === '/api/ov') || (request.method !== 'POST' && !key)) return json({ error: 'not found' }, 404, request, env);
     if (!allowedOrigin(request, env)) return json({ error: 'origin' }, 403, request, env);
     if (tooBig(request)) return json({ error: 'bad' }, 413, request, env);
-    let b; try { b = JSON.parse((await request.text()).slice(0, MAX_BODY)); } catch { return json({ error: 'bad' }, 400, request, env); }
+    let b; try { b = JSON.parse(await readText(request, MAX_BODY)); } catch { return json({ error: 'bad' }, 400, request, env); }
     if (!b || typeof b !== 'object') return json({ error: 'bad' }, 400, request, env);
     if (request.method === 'DELETE') {
       const v = await KV.get(key); let it = null; try { it = v ? JSON.parse(v) : null; } catch {}
@@ -306,7 +319,7 @@ async function ovLinks(request, env, path) {
     const u = ovTarget(b.u); if (!u) return json({ error: 'bad' }, 400, request, env);
     // límites (los lleva el Durable Object): crear o guardar, uno cada 2 segundos y 60 al día por conexión; 600 al día en total
     if (env.STATS) {
-      const r = await statsStub(env).fetch('https://stats/ov', { method: 'POST', body: JSON.stringify({ ip: ipKey(request.headers.get('cf-connecting-ip') || '') }) }).catch(() => null);
+      const r = await statsStub(env).fetch('https://stats/ov', { method: 'POST', body: JSON.stringify({ ip: ipKey(request.headers.get('cf-connecting-ip') || ''), nuevo: request.method === 'POST' }) }).catch(() => null);
       const v = r ? await r.json().catch(() => null) : null;
       if (!v || !v.ok) return json({ error: v && v.error === 'full' ? 'full' : 'wait' }, 429, request, env);
     }
@@ -362,31 +375,19 @@ async function rating(request, env, ctx) {
 }
 
 // ---------- buscadores: robots.txt y sitemap.xml ----------
-// Los robots que copian webs para entrenar IA o para herramientas de SEO no aportan visitas y cada página que piden gasta
-// cupo de Cloudflare: fuera. Google, Bing y los buscadores (también los de IA) siguen entrando.
-const NO_BOTS = ['Reflectionbot', 'ExaSearchBot', 'ExaBot', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Applebot-Extended', 'Google-Extended', 'meta-externalagent', 'Diffbot', 'ImagesiftBot', 'AhrefsBot', 'SemrushBot', 'MJ12bot', 'DotBot', 'DataForSeoBot', 'BLEXBot', 'PetalBot'];
-// Comparar jugadores: combinaciones casi infinitas en 7 idiomas (el 28 dic 2026 un robot de IA se comía el cupo con ellas)
-const NO_CMP = ['compare', 'comparar', 'comparer', 'vergleich', 'karsilastir', 'porownaj'].map((x) => `Disallow: /${x}/\n`).join('');
-const ROBOTS = `${NO_BOTS.map((x) => `User-agent: ${x}\n`).join('')}Disallow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /overlay/\nDisallow: /admin\n${NO_CMP}\nSitemap: ${SITE}/sitemap.xml\n`;
-// Secciones de la web y los jugadores con al menos 50 partidos en SlapScore (cada página que visita un buscador gasta cupo) (cada página enlaza sus otros idiomas)
-const SITEMAP_PAGES = ['', 'jugadores', 'rankings', 'records', 'racha', 'premios', 'juegos', 'resumen', 'tienda', 'eurocups', 'eusl', 'notas', 'novedades'];
 async function sitemap(request, env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(`${SITE}/sitemap.xml`);
   if (cache) { const hit = await cache.match(key); if (hit) return hit; }
-  const loc = (p) => `<url><loc>${SITE}${p}</loc></url>`;
-  const urls = SITEMAP_PAGES.map((k) => loc(k ? pathFor(k, 'en') : '/'));
-  try {
-    const list = await gzJSON(env, '/data/search.json.gz');
-    if (Array.isArray(list)) for (const x of list.filter((x) => Array.isArray(x) && /^\d{1,12}$/.test(String(x[0])) && (x[4] || 0) >= 50).sort((a, b) => (b[4] || 0) - (a[4] || 0)).slice(0, 40000)) urls.push(loc(`/player/${x[0]}`));
-  } catch (e) { console.log('sitemap: ' + (e && e.message)); }
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>\n`;
+  let list = null; try { list = await gzJSON(env, '/data/search.json.gz'); } catch (e) { console.log('sitemap: ' + (e && e.message)); }
+  const xml = sitemapXml(list);
   const res = new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
   if (cache) { const put = cache.put(key, res.clone()).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
   return res;
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env0, ctx) {
+    const env = { ...env0, ASSETS: strict(env0.ASSETS) };
     let path = '';
     try { path = decodeURIComponent(new URL(request.url).pathname).replace(/\/+$/, ''); } catch { return new Response('Bad request', { status: 400 }); }
     if (path === '/api/v') return visit(request, env, ctx);
@@ -408,7 +409,8 @@ export default {
     if ((request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/') && !/\.[a-z0-9]{1,8}$/i.test(path)) return preview(request, env, ctx, path);
     return env.ASSETS.fetch(request);
   },
-  async scheduled(event, env, ctx) {
+  async scheduled(event, env0, ctx) {
+    const env = { ...env0, ASSETS: strict(env0.ASSETS) };
     // cada 3 minutos: avisos en el móvil; a las y 7 y a las y 37: estado de la web y del robot
     if (event && event.cron === '*/3 * * * *') { await pushTick(env).catch((e) => console.log('avisos móvil: ' + (e && e.message))); return; }
     const health = checkHealth(env).catch((e) => console.log('avisos: ' + (e && e.message)));

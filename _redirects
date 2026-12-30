@@ -1,0 +1,2 @@
+# La página del overlay (OBS) es la misma para todas sus direcciones: sale como archivo, sin gastar cupo del Worker
+/overlay/* /overlay 200

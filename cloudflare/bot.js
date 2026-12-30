@@ -4,6 +4,7 @@
 // discordBot.publicKey, que no es secreta). La lista de comandos está en bot-commands.js.
 import { findPlayers, profile, summary, matchEntry, SITE, tidy } from './lookup.js';
 import { rankImage, rankName } from './preview.js';
+import { readText } from './body.js';
 
 const BLUE = 0x374df5;
 const md = (s) => String(s ?? '').replace(/([\\*_~`|>\[\]()#-])/g, '\\$1').replace(/@/g, '@\u200b');   // nombres: sin formato ni menciones
@@ -106,7 +107,9 @@ async function command(env, it) {
 export async function interactions(request, env) {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   if (Number(request.headers.get('content-length') || 0) > 64 * 1024) return new Response(null, { status: 413 });
-  const body = await request.text();
+  // sin firma no se lee nada más
+  if (!/^[0-9a-f]{128}$/i.test(request.headers.get('x-signature-ed25519') || '')) return new Response('Bad signature', { status: 401 });
+  let body; try { body = await readText(request, 64 * 1024); } catch { return new Response(null, { status: 413 }); }
   const S = await settings(env), pub = env.DISCORD_PUBLIC_KEY || (S.discordBot && S.discordBot.publicKey);
   if (!(await verify(request, body, pub))) return new Response('Bad signature', { status: 401 });
   let it; try { it = JSON.parse(body); } catch { return new Response(null, { status: 400 }); }

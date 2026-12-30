@@ -85,6 +85,8 @@ export function rankNote(r, lang) {
   return { title: fill(T.up, { n: short(r.n), r: rankName(r.to) }), body: T.upb, url: `/j/${r.id}`, tag: 'r' + r.id };
 }
 
+// altas nuevas como mucho al día (en total): que nadie llene la lista de suscripciones falsas y retrase los avisos de los demás
+const NEW_DAY = 1000, NEW_IP = 10;
 const MAX_SUBS = 20000, MAX_IDS = 50, MAX_SEND = 60;
 
 export class Push {
@@ -106,6 +108,16 @@ export class Push {
     this.sql.exec(`INSERT OR IGNORE INTO kv (k, v) VALUES ('vapid', ?)`, JSON.stringify(keys));
     return (this._keys = JSON.parse(this.sql.exec(`SELECT v FROM kv WHERE k = 'vapid'`).toArray()[0].v));
   }
+  // ¿se admite otra suscripción nueva de esta conexión? (10 al día por conexión y NEW_DAY en total)
+  roomForNew(ip) {
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.nDay !== day) { this.nDay = day; this.nIp = new Map(); }
+    const row = this.sql.exec(`SELECT v FROM kv WHERE k = 'new'`).toArray()[0], [d, n] = row ? JSON.parse(row.v) : ['', 0], total = d === day ? n : 0, mine = this.nIp.get(ip) || 0;
+    if (total >= NEW_DAY || mine >= NEW_IP) return false;
+    this.nIp.set(ip, mine + 1); if (this.nIp.size > 5000) this.nIp.clear();
+    this.sql.exec(`INSERT OR REPLACE INTO kv (k, v) VALUES ('new', ?)`, JSON.stringify([day, total + 1]));
+    return true;
+  }
   limited(ip) {
     const now = Date.now(), w = this.lim.get(ip);
     if (!w || now - w[1] > 3600_000) { this.lim.set(ip, [1, now]); if (this.lim.size > 5000) this.lim.clear(); return false; }
@@ -125,6 +137,7 @@ export class Push {
       const lang = TXT[b.lang] ? b.lang : 'en';
       const exists = this.sql.exec('SELECT 1 FROM subs WHERE ep = ?', ep).toArray().length;
       if (!exists && this.sql.exec('SELECT COUNT(*) AS n FROM subs').one().n >= MAX_SUBS) return out({ error: 'full' }, 503);
+      if (!exists && !this.roomForNew(String(b.ip || ''))) return out({ error: 'wait' }, 429);
       this.sql.exec(`INSERT INTO subs (ep, p256dh, auth, lang, ids, created, ok, fails) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT(ep) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang, ids = excluded.ids, fails = 0`, ep, k.p256dh, k.auth, lang, JSON.stringify(ids), Date.now(), Date.now());
       this.sql.exec('DELETE FROM fol WHERE ep = ?', ep);
@@ -134,6 +147,7 @@ export class Push {
       for (const k of wish) this.sql.exec('INSERT OR IGNORE INTO wish (k, ep) VALUES (?, ?)', k, ep);
       return out({ ok: true, ids: ids.length, wish: wish.length });
     }
+    if ((url.pathname === '/unsub' || url.pathname === '/test') && this.limited(url.pathname + String(b.ip || ''))) return out({ error: 'wait' }, 429);
     if (url.pathname === '/unsub') {
       this.drop(String(b.endpoint || ''));
       return out({ ok: true });
