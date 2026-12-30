@@ -156,7 +156,7 @@ function games(root, d) {
   el.innerHTML = d.m.slice(0, V.n).map((g) => {
     const [gid, ts, , res, gf, ga, o, , here] = g, c = o ? D.by.get(o[0]) || { id: o[0], tag: o[1], n: o[2], v: o[3] } : null;
     const inner = `<span class="res ${res}">${X.resLetter(res)}</span><span class="sc">${gf}-${ga}</span><span class="t">${c ? `${crest(c, 20)}<b>${esc(c.n)}</b>` : `<span class="muted">${esc(t('Rivales sin club'))}</span>`}</span><small>${esc(X.ago(ts))}</small>`;
-    return here ? `<a class="clb-g" href="${X.matchHref(X.keyAt(ts), gid)}">${inner}${X.ICON.right}</a>` : `<div class="clb-g">${inner}</div>`;
+    return here ? `<a class="clb-g" href="${X.matchHref(X.keyAt(here === 2 ? ts - 900_000 : ts), gid)}">${inner}${X.ICON.right}</a>` : `<div class="clb-g">${inner}</div>`;
   }).join('') + (d.m.length > V.n ? `<div class="more"><button class="btn" type="button" data-more>${esc(t('Ver más ({n})', { n: d.m.length - V.n }))}</button></div>` : '');
   const b = el.querySelector('[data-more]'); if (b) b.addEventListener('click', () => { V.n += 25; games(root, d); });
 }

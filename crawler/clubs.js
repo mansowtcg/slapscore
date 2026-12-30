@@ -75,10 +75,14 @@ const drop = async (id) => { clubs.delete(id); for (const k of ['seen', 'at', 'x
 for (const [id] of clubs) if (NOW - (S.seen[id] || 0) > 10 * D) await drop(id);   // ya no existe
 // en qué hora de SlapScore está cada partido (para enlazarlo); los que faltan se piden en la pasada siguiente
 const shards = new Map(), want = new Map((await readJSON(path.join(DATA, '_int', 'want.json'), [])).filter((x) => Array.isArray(x) && NOW - x[1] < 3 * D).map((x) => [x[0], x]));   // id -> [id, momento, clubes que lo jugaron]
+// 1: en la hora de t; 2: en la de 15 minutos antes (la hora que dan los clubes es la del final, algo después de la del partido)
 async function has(id, t) {
-  const m = C.madrid(t), f = path.join(DATA, 'full', m.day, m.hour + '.json.gz');
-  if (!shards.has(f)) shards.set(f, new Set((await readJSON(f, [])).map((r) => r.id)));
-  return shards.get(f).has(id);
+  for (const [n, x] of [[1, t], [2, t - 15 * 60_000]]) {
+    const m = C.madrid(x), f = path.join(DATA, 'full', m.day, m.hour + '.json.gz');
+    if (!shards.has(f)) shards.set(f, new Set((await readJSON(f, [])).map((r) => r.id)));
+    if (shards.get(f).has(id)) return n;
+  }
+  return 0;
 }
 const mini = (c) => (c && int(c.id) ? [int(c.id), str(c.tag, 8), str(c.name, 40), int(c.logo_version)] : 0);
 const stats = (s) => { const o = {}; for (const [k, f] of [['gp', 'games_played'], ['w', 'wins'], ['l', 'losses'], ['t', 'ties'], ['g', 'goals'], ['a', 'assists'], ['sv', 'saves'], ['sh', 'shots'], ['so', 'shutouts']]) o[k] = int(s && s[f]); return o; };
@@ -102,8 +106,9 @@ for (const x of due) {
     games.set(g.game_id, [g.game_id, t, g.side === 'away' ? 1 : 0, RES[g.result], int(g.goals_for), int(g.goals_against), mini(g.opponent), int(g.member_count)]);
   }
   const m = [...games.values()].sort((a, c2) => c2[1] - a[1]).slice(0, KEEP_M);
-  for (const g of m.slice(0, 20)) {   // [8] = 1: está en SlapScore
-    if (await has(g[0], g[1])) { g[8] = 1; want.delete(g[0]); } else { g.length = 8; if (NOW - g[1] < 2 * D && NOW - g[1] > 5 * 60_000) { const w = want.get(g[0]) || [g[0], g[1], []]; if (!w[2].includes(x.id)) w[2].push(x.id); want.set(g[0], w); } }
+  for (const g of m.slice(0, 20)) {   // [8]: está en SlapScore (1 o 2, ver has)
+    const h = await has(g[0], g[1]);
+    if (h) { g[8] = h; want.delete(g[0]); } else { g.length = 8; if (NOW - g[1] < 2 * D && NOW - g[1] > 5 * 60_000) { const w = want.get(g[0]) || [g[0], g[1], []]; if (!w[2].includes(x.id)) w[2].push(x.id); want.set(g[0], w); } }
   }
   b[x.id] = {
     at: NOW, mo: str(c.motto, 120), cr: Date.parse(c.created_at || '') || 0, x0: int(c.exp_for_current_level), x1: int(c.exp_for_next_level),
@@ -117,8 +122,8 @@ for (const x of due) {
 // los que faltaban y ya han llegado: se enlazan en las fichas de sus clubes
 let linked = 0;
 for (const [id, w] of [...want]) {
-  if (!(await has(id, w[1]))) continue;
-  for (const cid of w[2] || []) { const c = (await load(cid))[cid], g = c && c.m.find((m) => m[0] === id); if (g) { g[8] = 1; linked++; } }
+  const h = await has(id, w[1]); if (!h) continue;
+  for (const cid of w[2] || []) { const c = (await load(cid))[cid], g = c && c.m.find((m) => m[0] === id); if (g) { g[8] = h; linked++; } }
   want.delete(id);
 }
 for (const [f, b] of cache) await out.json(f, b);
