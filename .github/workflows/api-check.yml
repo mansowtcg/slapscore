@@ -13,6 +13,9 @@ on:
       full:
         description: '1: además, una pasada de prueba del robot (partidos y clubes) en una carpeta temporal'
         default: '0'
+      skins:
+        description: 'IDs de jugadores (como mucho 30) para comprobar que su ropa tiene modelo 3D; vacío: no'
+        default: ''
 
 permissions:
   contents: read
@@ -55,3 +58,18 @@ jobs:
           node crawler/crawl.js
           node crawler/clubs.js
           node -e 'const fs=require("fs"),z=require("zlib"),p=require("path"),D=process.env.DATA_DIR,r=f=>JSON.parse(z.gunzipSync(fs.readFileSync(f)));const w=d=>fs.existsSync(d)?fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?w(p.join(d,e.name)):[p.join(d,e.name)]):[];const S=r(D+"/_int/state.json.gz");for(const i of (process.env.PLAYER_IDS||"").split(","))console.log("jugador",i,JSON.stringify(S.players[i]));const full=w(D+"/full");console.log("horas con partidos",full.length);if(full[0]){const m=r(full.at(-1))[0];console.log("partido en bruto",JSON.stringify(m).slice(0,1500))}const d=w(D+"/days").filter(f=>f.endsWith(".gz"));if(d[0])console.log("resumen",JSON.stringify(r(d.at(-1))[0]).slice(0,600));const c=w(D+"/_int/staging/club");if(c[0])console.log("club",JSON.stringify(r(c[0])).slice(0,1200))'
+      - name: Modelos 3D
+        if: github.event.inputs.skins != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mansowtcg/slapscore-modelos
+          token: ${{ secrets.MODELOS_TOKEN }}
+          path: modelos
+          persist-credentials: false
+      - name: Ropa de los jugadores
+        if: github.event.inputs.skins != ''
+        env:
+          SLAPSHOT_API_KEY: ${{ secrets.SLAPSHOT_API_KEY }}
+          SLAPSHOT_API_ENV: ${{ github.event.inputs.env }}
+          SKIN_IDS: ${{ github.event.inputs.skins }}
+        run: node crawler/skins-check.js
