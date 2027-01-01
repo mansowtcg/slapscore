@@ -1287,6 +1287,6 @@ export default {
   "Este objeto todavía no sale en el muñeco": "Tego przedmiotu nie ma jeszcze na figurce",
   "sin dibujar": "jeszcze bez rysunku",
   "Guardar imagen": "Zapisz obraz",
-  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Odtworzenie SlapScore: założone przedmioty są prawdziwe, ale rysunki są nasze i różnią się od tych w grze.",
+  "Modelos 3D de Slapshot: Rebound, con permiso de Oddshot.": "Modele 3D z gry Slapshot: Rebound, za zgodą Oddshot.",
   "Muñeco en 3D con la equipación de {n}": "Figurka 3D w stroju gracza {n}",
 };

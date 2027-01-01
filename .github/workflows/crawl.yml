@@ -54,6 +54,7 @@ jobs:
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "cf=${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}" >> "$GITHUB_OUTPUT"
+          echo "m3d=${{ secrets.MODELOS_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
       - name: Bajar datos
         if: steps.gate.outputs.go == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -231,6 +232,17 @@ jobs:
           git add -A
           git commit -q -m "Datos $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f origin nuevo:data
+      # Modelos 3D del juego (con permiso de Oddshot): están en un repositorio PRIVADO, aquí solo se copian a la web.
+      # Sin el secreto MODELOS_TOKEN no pasa nada: la web enseña la lista de la equipación sin el muñeco.
+      - name: Modelos 3D
+        if: steps.gate.outputs.go == 'true' && steps.gate.outputs.m3d == 'true'
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mansowtcg/slapscore-modelos
+          token: ${{ secrets.MODELOS_TOKEN }}
+          path: modelos
+          persist-credentials: false
       - name: Preparar la web
         if: steps.gate.outputs.go == 'true'
         run: |
@@ -238,6 +250,7 @@ jobs:
           cp -r index.html overlay.html manifest.webmanifest sw.js assets config _headers _redirects .well-known _site/
           cp -r data _site/data
           rm -rf _site/data/.git _site/data/_int
+          if [ -f modelos/m3d/index.json ]; then cp -r modelos/m3d _site/m3d; echo "Modelos 3D: $(find _site/m3d -type f | wc -l) archivos"; fi
           node cloudflare/build.js _site || echo "::warning::No se pudieron preparar robots.txt, sitemap.xml y las páginas para incrustar."
           B="${GITHUB_SHA::8}"
           sed -i "s/__BUILD__/$B/g" _site/sw.js

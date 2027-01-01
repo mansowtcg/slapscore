@@ -1288,6 +1288,6 @@ export default {
   "Este objeto todavía no sale en el muñeco": "Cet objet n'apparaît pas encore sur le personnage",
   "sin dibujar": "pas encore dessiné",
   "Guardar imagen": "Enregistrer l'image",
-  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Recréation de SlapScore : les objets portés sont réels, mais les dessins sont les nôtres et diffèrent de ceux du jeu.",
+  "Modelos 3D de Slapshot: Rebound, con permiso de Oddshot.": "Modèles 3D de Slapshot: Rebound, avec l'autorisation d'Oddshot.",
   "Muñeco en 3D con la equipación de {n}": "Personnage 3D avec la tenue de {n}",
 };

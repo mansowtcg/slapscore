@@ -1288,6 +1288,6 @@ export default {
   "Este objeto todavía no sale en el muñeco": "Bu eşya henüz figürde görünmüyor",
   "sin dibujar": "henüz çizilmedi",
   "Guardar imagen": "Resmi kaydet",
-  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "SlapScore'un canlandırması: giyilen eşyalar gerçek, ancak çizimler bize ait ve oyundakilerle birebir aynı değil.",
+  "Modelos 3D de Slapshot: Rebound, con permiso de Oddshot.": "3D modeller Slapshot: Rebound'dan, Oddshot'ın izniyle.",
   "Muñeco en 3D con la equipación de {n}": "{n} oyuncusunun kıyafetiyle 3D figür",
 };

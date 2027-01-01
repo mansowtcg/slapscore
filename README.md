@@ -144,7 +144,8 @@ Los textos se escriben en español en el código y se traducen con `t()` (`asset
 - `assets/i18n.js`, `assets/en.js`: idioma (inglés por defecto).
 - `assets/routes.js`: direcciones de cada página en cada idioma (lo usan la web y el Worker).
 - `assets/share.js`: imágenes para compartir (se carga solo al usarlas).
-- `assets/skin3d.js`: el muñeco en 3D con lo que lleva puesto cada jugador (perfil y ficha de la tienda). Formas propias hechas por código, **ningún archivo del juego**; cada ranura es una tabla `clave del objeto → función`, y lo que no está en la tabla sale como «sin dibujar». Usa `assets/vendor/three.js` (three.js 0.188, solo lo necesario, licencia MIT).
+- `assets/skin3d.js`: el personaje del juego en 3D con lo que lleva puesto cada jugador (perfil y ficha de la tienda). Usa `assets/vendor/three.js` (three.js 0.188, solo lo necesario, licencia MIT).
+- **Modelos 3D** (`/m3d/`): son los del juego, usados con permiso de Oddshot (1 ene 2027). **No se suben a este repositorio**, que es público: están en el repositorio privado `slapscore-modelos` y `crawl.yml` los copia a la web con el secreto `MODELOS_TOKEN` (token de solo lectura de ese repositorio). Sin ellos, la web enseña la lista sin muñeco. Cuando el juego saque objetos nuevos hay que volver a sacarlos del juego (herramientas en el repositorio privado).
 - `assets/official.js`: tienda, traje y cola en directo (API oficial de Slapshot; se carga solo al usarlo). Los datos, de `crawler/official.js`.
 - `crawler/eusl.js`: datos de la liga EUSL (API pública de eusl.gg).
 - `tools/cut-ranks.py`: recorta los logos de rango de la captura oficial.

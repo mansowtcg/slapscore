@@ -136,12 +136,13 @@ async function shopDiscord(shop) {
 
 // ---------- aspecto de los jugadores (traje y título) ----------
 // Ranuras de color y las que no se ven en la tienda se guardan igual (los colores salen como muestra)
-const isDefault = (k) => !k || /^default(_|$)/.test(k);
+// lo de serie no se guarda (la web ya lo pone), salvo cascos («default_helmet_visor» es un objeto más) y variantes (default_stick:candy)
+const isDefault = (k, v) => !k || (/^default_(hairstyle|jersey|gloves|stick|stick_tape|stick_style|pants|puck|eyes|mouth|goal_horn)$/.test(k) && (!v || v === 'default'));
 function compactOutfit(l) {
   if (!l || typeof l !== 'object') return null;
   const res = {};
   for (const [slot, v] of Object.entries(l)) {
-    if (!/^[a-z_]{2,30}$/.test(slot) || !v || !keyOk(v.cosmetic) || isDefault(v.cosmetic)) continue;
+    if (!/^[a-z_]{2,30}$/.test(slot) || !v || !keyOk(v.cosmetic) || isDefault(v.cosmetic, v.variant)) continue;
     res[slot] = v.variant && v.variant !== 'default' && keyOk(v.variant) ? [v.cosmetic, v.variant] : v.cosmetic;
   }
   return res;

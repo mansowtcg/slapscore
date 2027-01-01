@@ -225,9 +225,11 @@ function itemSheet(k) {
   X.openSheet(`<div class="sheet-h" style="grid-template-columns:minmax(0,1fr) auto"><div class="nm" id="sheet-title"><span>${esc(name)}</span></div><button class="ibtn" type="button" data-close aria-label="${esc(t('Cerrar'))}" style="color:var(--muted);font-size:22px">×</button></div>
     <div class="sheet-b sh-sheet" style="--rc:${esc(rcolor(r, (x || c).rc))}"><div class="sh-big">${glyph(k, ty, ' lg')}<div><span class="sh-r">${esc(r || '')}</span><div class="sh-t">${esc(typeName(ty))}</div>${x ? price(x) : c.p ? `<span class="sh-p">${coins(c.p)}</span>` : ''}</div>${heart(k, name)}</div>
     ${desc ? `<p class="sh-desc">${esc(desc)}</p>` : ''}<div class="sh-3d" hidden></div><div class="sh-st">${status}</div>${hist}${wear}</div>`, 'sh-item');
-  load3d().then((S) => {
-    const el = document.querySelector('#ovl .sh-3d'); if (!el || !S.webgl() || !S.canDraw(ty, k)) return;
-    el.hidden = false; const V = S.mountSkin(el, { hat: 'none', [ty]: k }, { label: name }); if (ty === 'back') V.face(2.6);
+  load3d().then(async (S) => {
+    const el = document.querySelector('#ovl .sh-3d'); if (!el || !S.webgl() || !await S.canDraw(ty, k) || !el.isConnected) return;
+    el.hidden = false;
+    const focus = ty === 'back' ? 'back' : ty === 'puck' || ty === 'stick' ? ty : /^(hat|hair|facial|eyes|mouth|face|skin)/.test(ty) ? 'head' : '';
+    await S.mountSkin(el, { hat: 'none', ...(ty === 'hat' || ty === 'facial_hair' ? { hairstyle: 'none' } : {}), [ty === 'hair_color' ? 'hairstyle_color' : ty]: k }, { label: name, focus });
   }).catch(() => {});
   const ovl = document.getElementById('ovl'); if (ovl) wireWish(ovl, () => { if (tab === 'deseos') draw(); drawTabs(); });
 }
@@ -253,23 +255,25 @@ export function lookCard(e, cat, ctx) {
   if (!rows && !e.a) return '';
   return `<div class="card in" id="p-look"><div class="card-h"><h3>${esc(t('Equipación'))}</h3><small>${esc(t('en el juego · {x}', { x: X.ago(e.at) }))}</small></div>
     <div class="lk-b"><div class="lk-3d" hidden><div class="lk-cv"></div><div class="lk-c"><div class="seg" role="group" aria-label="${esc(t('Equipación'))}"><button type="button" data-side="home" aria-pressed="true">${esc(t('Local'))}</button><button type="button" data-side="away" aria-pressed="false">${esc(t('Visitante'))}</button></div><button type="button" class="btn sm" data-png>${esc(t('Guardar imagen'))}</button></div></div><div class="lk-grid">${rows}</div></div>
-    <p class="lk-n" hidden>${esc(t('Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.'))}</p>${X.hasShop() ? `<div class="lk-f"><a href="#tienda">${esc(t('Ver la tienda de hoy'))}${X.ICON.right}</a></div>` : ''}</div>`;
+    <p class="lk-n" hidden>${esc(t('Modelos 3D de Slapshot: Rebound, con permiso de Oddshot.'))}</p>${X.hasShop() ? `<div class="lk-f"><a href="#tienda">${esc(t('Ver la tienda de hoy'))}${X.ICON.right}</a></div>` : ''}</div>`;
 }
 // El muñeco en 3D: se carga cuando la tarjeta está a punto de verse. Sin WebGL se queda la lista, como antes
 export function wireLook(card, e, cat, name) {
   const box = card.querySelector('.lk-3d'); if (!box) return;
-  const io = new IntersectionObserver((l) => { if (!l.some((x) => x.isIntersecting)) return; io.disconnect(); start().catch(() => { box.hidden = true; }); }, { rootMargin: '300px' });
+  const io = new IntersectionObserver((l) => { if (!l.some((x) => x.isIntersecting)) return; io.disconnect(); start().catch(() => { box.hidden = true; card.querySelector('.lk-n').hidden = true; card.querySelector('.lk-b').classList.remove('on'); }); }, { rootMargin: '300px' });
   io.observe(card);
   async function start() {
     const S = await load3d(); if (!card.isConnected || !S.webgl()) return;
     const cv = box.querySelector('.lk-cv'), grid = card.querySelector('.lk-grid'), outfit = { home: e.o, away: e.a || e.o };
-    box.hidden = false; card.querySelector('.lk-n').hidden = false; card.querySelector('.lk-b').classList.add('on');
+    await S.ready();   // sin modelos en el servidor, se queda la lista
+    box.hidden = false; card.querySelector('.lk-n').hidden = false; card.querySelector('.lk-b').classList.add('on'); cv.classList.add('load');
     let side = 'home';
-    const V = S.mountSkin(cv, e.o, { side, label: t('Muñeco en 3D con la equipación de {n}', { n: name }) });
+    const V = await S.mountSkin(cv, e.o, { side, label: t('Muñeco en 3D con la equipación de {n}', { n: name }) });
+    cv.classList.remove('load'); if (!V) return;
     grid.innerHTML = lookRows(e.o, cat, V.drawn);
-    box.querySelectorAll('[data-side]').forEach((b) => b.addEventListener('click', () => {
-      side = b.getAttribute('data-side'); const d = V.set(side, outfit[side]); grid.innerHTML = lookRows(outfit[side], cat, d);
-      box.querySelectorAll('[data-side]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    box.querySelectorAll('[data-side]').forEach((b) => b.addEventListener('click', async () => {
+      side = b.getAttribute('data-side'); box.querySelectorAll('[data-side]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const s = side, d = await V.set(s, outfit[s]); if (d && s === side) grid.innerHTML = lookRows(outfit[s], cat, d);
     }));
     box.querySelector('[data-png]').addEventListener('click', async () => {
       const blob = await V.png(); if (!blob) return;
