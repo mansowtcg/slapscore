@@ -137,8 +137,8 @@ async function shopDiscord(shop) {
 // ---------- aspecto de los jugadores (traje y título) ----------
 // Ranuras de color y las que no se ven en la tienda se guardan igual (los colores salen como muestra)
 const isDefault = (k) => !k || /^default(_|$)/.test(k);
-function compactOutfit(o) {
-  const l = o && (o.loadout_home || o.loadout_away); if (!l || typeof l !== 'object') return null;
+function compactOutfit(l) {
+  if (!l || typeof l !== 'object') return null;
   const res = {};
   for (const [slot, v] of Object.entries(l)) {
     if (!/^[a-z_]{2,30}$/.test(slot) || !v || !keyOk(v.cosmetic) || isDefault(v.cosmetic)) continue;
@@ -171,9 +171,9 @@ async function doLooks() {
     if (o.status === 401 || o.status === 403) { denied = true; break; }
     const ti = o.status === 404 ? null : await api.title(pid);
     if (ti && (ti.status === 401 || ti.status === 403)) { denied = true; break; }
-    const outfit = o.ok ? compactOutfit(o.data) : null;
+    const d = (o.ok && o.data) || {}, outfit = compactOutfit(d.loadout_home || d.loadout_away), away = d.loadout_home && compactOutfit(d.loadout_away);
     const title = ti && ti.ok && ti.data && ti.data.title ? [str(ti.data.title, 40), /^#[0-9a-f]{6}$/i.test(ti.data.color || '') ? ti.data.color : ''] : 0;
-    L.p[pid] = { at: NOW, ...(outfit ? { o: outfit } : {}), ...(title ? { t: title } : {}) };
+    L.p[pid] = { at: NOW, ...(outfit ? { o: outfit } : {}), ...(away && JSON.stringify(away) !== JSON.stringify(outfit) ? { a: away } : {}), ...(title ? { t: title } : {}) };
     n++;
   }
   // nombre y rango de cada uno (del buscador de la web), para enseñarlos sin cargar sus perfiles

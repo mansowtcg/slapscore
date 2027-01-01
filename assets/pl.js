@@ -1284,4 +1284,9 @@ export default {
   "empates": "[remis|remisy|remisów]",
   "Ranking, miembros y cara a cara": "Ranking, członkowie i bezpośrednie mecze",
   "Los clubes todavía no están disponibles.": "Kluby nie są jeszcze dostępne.",
+  "Este objeto todavía no sale en el muñeco": "Tego przedmiotu nie ma jeszcze na figurce",
+  "sin dibujar": "jeszcze bez rysunku",
+  "Guardar imagen": "Zapisz obraz",
+  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Odtworzenie SlapScore: założone przedmioty są prawdziwe, ale rysunki są nasze i różnią się od tych w grze.",
+  "Muñeco en 3D con la equipación de {n}": "Figurka 3D w stroju gracza {n}",
 };

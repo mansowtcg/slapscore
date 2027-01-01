@@ -2424,7 +2424,7 @@ async function viewPlayer(pid, tok) {
   $$('[data-hf]', MAIN).forEach((b) => b.addEventListener('click', () => { PV.hist = b.getAttribute('data-hf'); PV.histN = 15; $$('[data-hf]', MAIN).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); drawHist(P, games, a); }));
   const sh = $('[data-share]', MAIN); if (sh) sh.addEventListener('click', () => copyText(pageUrl('#j-' + P.id), sh));
   const fb = $('#p-follow'); if (fb) fb.addEventListener('click', () => adminFollow(P.id, !seed, fb));
-  if (look && look.o) Promise.all([loadOfficial(), loadCosmetics().catch(() => null)]).then(([M, cat]) => { const el = $('#p-look'); if (el && live(tok)) el.outerHTML = M.lookCard(look, cat, offX()); }).catch(() => {});
+  if (look && look.o) Promise.all([loadOfficial(), loadCosmetics().catch(() => null)]).then(([M, cat]) => { const el = $('#p-look'); if (!el || !live(tok)) return; el.outerHTML = M.lookCard(look, cat, offX()); const card = $('#p-look'); if (card) M.wireLook(card, look, cat, P.n); }).catch(() => {});
   $('#p-obs').addEventListener('click', () => obsSheet(P, mode));
   $('#p-me').addEventListener('click', () => {
     if (isMe(P.id)) { setMe(null); toast(t('Ya no es tu perfil.')); } else { setMe(P.id, P.n); trackEvent('me'); toast(t('Listo: {n} es tu perfil. Lo tienes siempre en el botón de arriba.', { n: P.n }), 5000); }

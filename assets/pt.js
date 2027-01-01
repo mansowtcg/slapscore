@@ -1285,4 +1285,9 @@ export default {
   "empates": "empates",
   "Ranking, miembros y cara a cara": "Ranking, membros e confronto direto",
   "Los clubes todavía no están disponibles.": "Os clubes ainda não estão disponíveis.",
+  "Este objeto todavía no sale en el muñeco": "Este item ainda não aparece no boneco",
+  "sin dibujar": "ainda sem desenho",
+  "Guardar imagen": "Guardar imagem",
+  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Recriação do SlapScore: o que leva vestido é real, mas os desenhos são nossos e não são idênticos aos do jogo.",
+  "Muñeco en 3D con la equipación de {n}": "Boneco 3D com o visual de {n}",
 };

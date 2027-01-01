@@ -1285,4 +1285,9 @@ export default {
   "empates": "matchs nuls",
   "Ranking, miembros y cara a cara": "Classement, membres et face-à-face",
   "Los clubes todavía no están disponibles.": "Les clubs ne sont pas encore disponibles.",
+  "Este objeto todavía no sale en el muñeco": "Cet objet n'apparaît pas encore sur le personnage",
+  "sin dibujar": "pas encore dessiné",
+  "Guardar imagen": "Enregistrer l'image",
+  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Recréation de SlapScore : les objets portés sont réels, mais les dessins sont les nôtres et diffèrent de ceux du jeu.",
+  "Muñeco en 3D con la equipación de {n}": "Personnage 3D avec la tenue de {n}",
 };

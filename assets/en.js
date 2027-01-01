@@ -914,4 +914,9 @@ export default {
   "empates": "draws",
   "Ranking, miembros y cara a cara": "Rankings, members and head-to-head",
   "Los clubes todavía no están disponibles.": "Clubs aren't available yet.",
+  "Este objeto todavía no sale en el muñeco": "This item isn't on the 3D figure yet",
+  "sin dibujar": "not drawn yet",
+  "Guardar imagen": "Save image",
+  "Recreación de SlapScore: lo que lleva puesto es real, pero los dibujos son nuestros y no son idénticos a los del juego.": "Recreated by SlapScore: the items equipped are real, but the drawings are ours and don't look exactly like the game's.",
+  "Muñeco en 3D con la equipación de {n}": "3D figure wearing {n}'s outfit",
 };
