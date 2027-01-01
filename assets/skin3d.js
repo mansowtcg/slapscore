@@ -11,7 +11,7 @@ const keyOf = (v) => String((Array.isArray(v) ? v[0] : v) || '').toLowerCase(), 
 const hexOf = (v) => { const m = /_([0-9a-f]{6})$/i.exec(keyOf(v)); return m ? '#' + m[1] : null; };
 // colores de equipo de serie del juego
 const TEAM = { home: ['#EE4A4A', '#3D3D3D'], away: ['#4A8FEE', '#F2F2F2'] };
-const DEF = { skin: '#F2B39C', hair: '#382929', base: '#C69C6D', tape: '#1D1D1D' };
+const DEF = { skin: '#F2B39C', hair: '#382929', base: '#1D0F0B', tape: '#CCCCCC' };
 
 // ---------- archivos ----------
 let IDX = null;
